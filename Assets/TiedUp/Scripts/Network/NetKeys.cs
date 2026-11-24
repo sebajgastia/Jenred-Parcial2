@@ -1,0 +1,45 @@
+// Constantes compartidas por todo el juego.
+// El profesor recomienda centralizar los codigos de evento y las keys en un solo lugar
+// para no repetirlos (RaiseEvent: "es recomendable definirlo como constante").
+public static class NetKeys
+{
+    // ---------- Escenas ----------
+    public const string MENU_SCENE = "Menu";
+    public static readonly string[] LEVEL_SCENES = { "Level1", "Level2" };
+
+    // ---------- Custom Room Properties (sobreviven a un cambio de Master Client) ----------
+    public const string LEVEL_KEY = "lvl";          // int: indice del nivel actual (-1 = todavia en el menu)
+    public const string START_TIME_KEY = "start";   // double: PhotonNetwork.Time en el que arranca el nivel
+    public const string DOORS_KEY = "doors";        // int (mascara de bits): puertas abiertas
+    public const string BUTTONS_KEY = "btns";       // int (mascara de bits): botones presionados
+    public const string KEYS_KEY = "keys";          // int (mascara de bits): llaves agarradas
+    public const string DEATHS_KEY = "deaths";      // int: muertes del equipo en el nivel
+    public const string LEVEL_MASK_KEY = "lvlMask"; // int (mascara de bits): niveles habilitados (LiveOps)
+
+    // ---------- Custom Player Properties ----------
+    public const string SLOT_KEY = "slot";          // int: lugar/color del jugador (lo asigna el Master)
+
+    // ---------- Codigos de RaiseEvent (byte, unicos, menores a 200) ----------
+    public const byte ChatMessageEventCode = 1;
+    public const byte RespawnAllEventCode = 2;
+    public const byte LevelCompleteEventCode = 3;
+
+    // ---------- Juego ----------
+    public const int MAX_PLAYERS = 4;
+
+    public static readonly UnityEngine.Color[] SLOT_COLORS =
+    {
+        new UnityEngine.Color(0.94f, 0.33f, 0.31f), // 0 rojo
+        new UnityEngine.Color(0.26f, 0.60f, 0.96f), // 1 azul
+        new UnityEngine.Color(0.40f, 0.80f, 0.42f), // 2 verde
+        new UnityEngine.Color(1.00f, 0.80f, 0.20f)  // 3 amarillo
+    };
+
+    public static readonly string[] SLOT_NAMES = { "Rojo", "Azul", "Verde", "Amarillo" };
+
+    public static UnityEngine.Color ColorOfSlot(int slot)
+    {
+        if (slot < 0) slot = 0;
+        return SLOT_COLORS[slot % SLOT_COLORS.Length];
+    }
+}
