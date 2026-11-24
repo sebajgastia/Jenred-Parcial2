@@ -151,6 +151,7 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
         if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.W) || Input.GetKeyDown(KeyCode.UpArrow))
         {
             lastJumpPressedTime = Time.time;
+            Debug.Log("[Player] Tecla de salto. grounded=" + IsGrounded + " sinceGrounded=" + (Time.time - lastGroundedTime) + " vy=" + rb.velocity.y);
         }
 
         // Pozo sin fondo: si caemos por debajo del limite del nivel, morimos.
@@ -196,6 +197,7 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
         if (wantsJump && canJump)
         {
             velocity.y = jumpVelocity;
+            Debug.Log("[Player] Salto");
             lastJumpPressedTime = -10f;
             lastGroundedTime = -10f;
         }
@@ -312,16 +314,28 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
         if (other.GetComponent<Hazard>() != null) Die();
     }
 
+    private readonly ContactPoint2D[] groundContacts = new ContactPoint2D[8];
+
+    // Esta en el suelo si algun contacto lo empuja hacia arriba (normal.y alta), o si hay algo solido
+    // justo debajo de los pies. Se usan las dos formas para que no dependa de medidas exactas.
     private bool CheckGrounded()
     {
+        int count = rb.GetContacts(groundContacts);
+        for (int i = 0; i < count; i++)
+        {
+            if (groundContacts[i].collider != null && groundContacts[i].collider.isTrigger) continue;
+            if (groundContacts[i].normal.y > 0.5f) return true;
+        }
+
         Bounds bounds = col.bounds;
-        Vector2 center = new Vector2(bounds.center.x, bounds.min.y);
-        Vector2 size = new Vector2(bounds.size.x * 0.8f, 0.12f);
+        Vector2 center = new Vector2(bounds.center.x, bounds.min.y - 0.05f);
+        Vector2 size = new Vector2(bounds.size.x * 0.8f, 0.2f);
 
         Collider2D[] hits = Physics2D.OverlapBoxAll(center, size, 0f);
         for (int i = 0; i < hits.Length; i++)
         {
             if (hits[i] == col || hits[i].isTrigger) continue;
+            if (hits[i].attachedRigidbody != null && hits[i].attachedRigidbody.GetComponent<PlayerController>() != null) continue;
             return true;
         }
         return false;
