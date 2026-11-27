@@ -37,6 +37,13 @@ public class MenuUI : MonoBehaviour
     private PhotonManager photon;
     private Font uiFont;
 
+    [SerializeField] private Image avatarPreview;
+    [SerializeField] private Sprite rana;
+    [SerializeField] private Sprite sapo;
+    [SerializeField] private Sprite ajolote;
+    [SerializeField] private Sprite ranitaLila;
+    private const string AvatarPreferenceKey = "TiedUp.Avatar";
+
     void Start()
     {
         photon = PhotonManager.Instance;
@@ -64,7 +71,7 @@ public class MenuUI : MonoBehaviour
             photon.OnStatus += SetStatus;
             SetStatus(photon.LastStatus);
         }
-
+        ShowAvatar(PlayerPrefs.GetString(AvatarPreferenceKey, "rana"));
         RefreshSaveInfo();
         ShowCurrentPanel();
     }
@@ -229,4 +236,32 @@ public class MenuUI : MonoBehaviour
     {
         if (photon != null) photon.LeaveRoom();
     }
+    public void ChooseAvatar(string id)
+    {
+        PlayerPrefs.SetString(AvatarPreferenceKey, id);
+        PlayerPrefs.Save();
+        ShowAvatar(id);
+    }
+    private void ShowAvatar(string id)
+    {
+        if (avatarPreview == null)
+            return;
+
+        switch (id)
+        {
+            case "sapo":
+                avatarPreview.sprite = sapo;
+                break;
+            case "ajolote":
+                avatarPreview.sprite = ajolote;
+                break;
+            case "ranita_lila":
+                avatarPreview.sprite = ranitaLila;
+                break;
+            default:
+                avatarPreview.sprite = rana;
+                break;
+        }
+    }
+
 }

@@ -27,6 +27,9 @@ public static class NetKeys
     // ---------- Juego ----------
     public const int MAX_PLAYERS = 4;
 
+    public const string AVATAR_KEY = "tiedupAvatar";
+    public const string AVATAR_PREF_KEY = "TiedUp.Avatar";
+
     public static readonly UnityEngine.Color[] SLOT_COLORS =
     {
         new UnityEngine.Color(0.94f, 0.33f, 0.31f), // 0 rojo

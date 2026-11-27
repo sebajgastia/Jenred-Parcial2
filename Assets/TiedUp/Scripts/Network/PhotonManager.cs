@@ -186,6 +186,12 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         leavingOnPurpose = false;
 
         SetStatus("En la sala: " + roomName);
+        string avatarId = PlayerPrefs.GetString(NetKeys.AVATAR_PREF_KEY, "rana");
+
+        PhotonNetwork.LocalPlayer.SetCustomProperties(new Hashtable
+    {
+        { NetKeys.AVATAR_KEY, avatarId }
+    });
         AssignSlots();
         if (OnRoom != null) OnRoom();
         if (OnPlayersChanged != null) OnPlayersChanged();

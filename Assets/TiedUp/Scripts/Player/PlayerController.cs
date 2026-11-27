@@ -80,6 +80,9 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
     private const byte FLAG_FACING_RIGHT = 2;
     private const byte FLAG_DEAD = 4;
 
+    [SerializeField] private SpriteRenderer avatarIcon;
+    [SerializeField] private Sprite[] avatarSprites;
+
     private void Awake()
     {
         rb = GetComponent<Rigidbody2D>();
@@ -144,6 +147,21 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
         }
 
         if (nameLabel != null) nameLabel.text = photonView.Owner.NickName;
+        if (avatarIcon != null && avatarSprites.Length > 0)
+        {
+            string avatarId = "rana";
+
+            if (photonView.Owner.CustomProperties.TryGetValue(NetKeys.AVATAR_KEY, out object value)
+                && value is string selectedId)
+            {
+                avatarId = selectedId;
+            }
+
+            Sprite selectedSprite = System.Array.Find(
+                avatarSprites, sprite => sprite != null && sprite.name == avatarId);
+
+            avatarIcon.sprite = selectedSprite ?? avatarSprites[0];
+        }
     }
 
     void Update()
