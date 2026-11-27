@@ -15,6 +15,12 @@ public static class NetKeys
     public const string KEYS_KEY = "keys";          // int (mascara de bits): llaves agarradas
     public const string DEATHS_KEY = "deaths";      // int: muertes del equipo en el nivel
     public const string LEVEL_MASK_KEY = "lvlMask"; // int (mascara de bits): niveles habilitados (LiveOps)
+    public const string LEVEL_RESULT_KEY = "levelResult"; // LevelResult confirmado del nivel actual
+    public const string ADVANCE_AT_KEY = "advanceAt"; // double: próxima escena, -1 mientras se juega
+    public const string NEXT_LEVEL_KEY = "nextLvl"; // int: destino confirmado, -1 si hubo victoria final
+    public const string MATCH_LEVELS_KEY = "matchLevels"; // int: niveles completados en esta partida
+    public const string MATCH_TIME_KEY = "matchTime"; // double: suma de tiempos de los niveles completados
+    public const string MATCH_DEATHS_KEY = "matchDeaths"; // int: suma de muertes de esos niveles
 
     // ---------- Custom Player Properties ----------
     public const string SLOT_KEY = "slot";          // int: lugar/color del jugador (lo asigna el Master)
@@ -22,7 +28,6 @@ public static class NetKeys
     // ---------- Codigos de RaiseEvent (byte, unicos, menores a 200) ----------
     public const byte ChatMessageEventCode = 1;
     public const byte RespawnAllEventCode = 2;
-    public const byte LevelCompleteEventCode = 3;
 
     // ---------- Juego ----------
     public const int MAX_PLAYERS = 4;

@@ -39,6 +39,7 @@ public class LevelNetwork : MonoBehaviourPunCallbacks
     private readonly HashSet<int> actorsInExit = new HashSet<int>();
     private readonly Dictionary<int, double> platformBusyUntil = new Dictionary<int, double>();
     private double respawnScheduledFor = -1;
+    private bool completionSent;
 
     // Copia local del Master de lo que ya escribio en las Room Properties.
     // (Las properties se actualizan cuando el servidor confirma; mientras tanto decidimos con esta copia.)
@@ -262,7 +263,8 @@ public class LevelNetwork : MonoBehaviourPunCallbacks
 
     private void CheckExit()
     {
-        if (GameManager.Instance == null || GameManager.Instance.LevelFinished) return;
+        GameManager game = GameManager.Instance;
+        if (!PhotonNetwork.IsMasterClient || completionSent || game == null || !game.CanMove) return;
         if ((masterKeysMask & allKeysMask) != allKeysMask) return;
 
         int active = 0;
@@ -274,29 +276,45 @@ public class LevelNetwork : MonoBehaviourPunCallbacks
         }
         if (active == 0) return;
 
-        CompleteLevel();
+        CompleteLevel(game);
     }
 
-    private void CompleteLevel()
+    private void CompleteLevel(GameManager game)
     {
-        double startTime = RoomProps.GetDouble(NetKeys.START_TIME_KEY, PhotonNetwork.Time);
+        double now = PhotonNetwork.Time;
+        double startTime = RoomProps.GetDouble(NetKeys.START_TIME_KEY, now);
 
         LevelResult result = new LevelResult();
-        result.LevelIndex = RoomProps.GetInt(NetKeys.LEVEL_KEY, 0);
+        result.LevelIndex = game.LevelIndex;
         result.Deaths = masterDeaths;
-        result.Time = (float)(PhotonNetwork.Time - startTime);
+        result.Time = (float)(now - startTime);
 
-        // Mandamos tambien CUANDO se pasa al siguiente nivel: el que sea Master en ese momento
-        // hace el cambio, aunque el Master actual se desconecte antes.
-        object[] content = new object[] { result, PhotonNetwork.Time + nextLevelDelay };
-        RaiseEventOptions raiseEventOptions = new RaiseEventOptions
-            { Receivers = ReceiverGroup.All };
+        // El Master fija el destino con la máscara de LiveOps vigente al confirmar la victoria.
+        int nextLevel = LiveOpsManager.NextEnabledLevel(result.LevelIndex);
+        double advanceAt = now + (nextLevel < 0 ? game.FinalVictoryDuration : nextLevelDelay);
+        Hashtable resultProperties = new Hashtable
+        {
+            { NetKeys.LEVEL_RESULT_KEY, result },
+            { NetKeys.ADVANCE_AT_KEY, advanceAt },
+            { NetKeys.NEXT_LEVEL_KEY, nextLevel },
+            { NetKeys.MATCH_LEVELS_KEY, RoomProps.GetInt(NetKeys.MATCH_LEVELS_KEY, 0) + 1 },
+            { NetKeys.MATCH_TIME_KEY, RoomProps.GetDouble(NetKeys.MATCH_TIME_KEY, 0) + result.Time },
+            { NetKeys.MATCH_DEATHS_KEY, RoomProps.GetInt(NetKeys.MATCH_DEATHS_KEY, 0) + result.Deaths }
+        };
 
-        PhotonNetwork.RaiseEvent(
-            NetKeys.LevelCompleteEventCode,
-            content,
-            raiseEventOptions,
-            SendOptions.SendReliable);
+        // CAS: el resultado y los acumulados se confirman juntos, una vez para este nivel.
+        // Así también se recuperan si un cliente se reincorpora o cambia el Master.
+        Hashtable expectedProperties = new Hashtable
+        {
+            { NetKeys.LEVEL_KEY, result.LevelIndex },
+            { NetKeys.START_TIME_KEY, startTime },
+            { NetKeys.ADVANCE_AT_KEY, -1.0 }
+        };
+        completionSent = PhotonNetwork.CurrentRoom.SetCustomProperties(resultProperties, expectedProperties);
+        if (completionSent)
+        {
+            Debug.Log($"[Transicion] Resultado enviado: completado={result.LevelIndex}, destino={nextLevel}, avance={advanceAt}, Master={PhotonNetwork.MasterClient?.ActorNumber}.");
+        }
     }
 
     // ================================================================== PLATAFORMAS TEMPORALES

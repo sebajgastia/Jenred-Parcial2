@@ -5,11 +5,12 @@ using Photon.Realtime;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using Hashtable = ExitGames.Client.Photon.Hashtable;
 
 // GameManager: maneja el flujo de UN nivel en cada cliente.
 //  - Cada instancia del juego crea a su propio avatar (PhotonNetwork.Instantiate).
 //  - El Master crea los objetos de la sala y define CUANDO empieza el nivel (timestamp).
-//  - Escucha los eventos de red (RaiseEvent) de respawn y de nivel completado.
+//  - Escucha el RaiseEvent de respawn y lee el resultado confirmado de la Room.
 public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
 {
     public static GameManager Instance { get; private set; }
@@ -21,6 +22,9 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
     public float killY = -8f;
     [Tooltip("Segundos de cuenta regresiva antes de poder moverse.")]
     public float countdownSeconds = 4f;
+    [SerializeField, Min(1f)]
+    [Tooltip("Segundos de victoria final antes de volver al lobby.")]
+    private float finalVictoryDuration = 5f;
 
     [Header("Prefabs (carpeta Resources)")]
     public string playerPrefabName = "Player";
@@ -35,6 +39,10 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
     public ChatUI chat;
 
     public bool LevelFinished { get; private set; }
+    public int LevelIndex => levelIndex;
+    public float FinalVictoryDuration => Mathf.Max(1f, finalVictoryDuration);
+    private bool IsCurrentLevel => PhotonNetwork.InRoom && levelIndex >= 0 &&
+        RoomProps.GetInt(NetKeys.LEVEL_KEY, -1) == levelIndex;
 
     // Los jugadores no pueden moverse hasta que llegue el momento de inicio que definio el Master.
     public bool CanMove
@@ -42,14 +50,23 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
         get
         {
             double startTime = RoomProps.GetDouble(NetKeys.START_TIME_KEY, -1);
-            return !LevelFinished && startTime > 0 && PhotonNetwork.Time >= startTime;
+            return IsCurrentLevel && !LevelFinished && !advancingFromDebug &&
+                startTime > 0 && PhotonNetwork.Time >= startTime;
         }
     }
 
-    private int levelIndex;
+    private int levelIndex = -1;
     private float finalTime = -1f;
     private string resultMessage = "";
     private bool spawning;
+    private bool initialized;
+    private bool startTimeRequested;
+    private bool advancingFromDebug;
+    private int completedLevelIndex;
+    private int nextLevelIndex;
+    private double advanceAt;
+    private Coroutine advanceRoutine;
+    private int displayedVictorySeconds = -1;
 
     void Awake()
     {
@@ -71,14 +88,40 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
             return;
         }
 
-        levelIndex = RoomProps.GetInt(NetKeys.LEVEL_KEY, 0);
+        // La escena local identifica este GameManager incluso si la Room todavía tiene el índice anterior.
+        levelIndex = System.Array.IndexOf(NetKeys.LEVEL_SCENES, gameObject.scene.name);
+        Debug.Log($"[Transicion] Escena iniciada: escena={gameObject.scene.name}, indiceLocal={levelIndex}, lvl={RoomProps.GetInt(NetKeys.LEVEL_KEY, -1)}, start={RoomProps.GetDouble(NetKeys.START_TIME_KEY, -1)}, Master={PhotonNetwork.MasterClient?.ActorNumber}.");
         if (PhotonManager.Instance != null) PhotonManager.Instance.OnStatus += ShowStatus;
         if (statusText != null) statusText.text = "";
         if (centerText != null) centerText.text = "";
 
-        StartCoroutine(SpawnLocalPlayer(0.3f, false));
+        TryApplyLevelResult();
+        TryInitializeLevel();
+    }
 
+    private void TryInitializeLevel()
+    {
+        if (!IsCurrentLevel || LevelFinished || advancingFromDebug) return;
+        if (!initialized)
+        {
+            initialized = true;
+            StartCoroutine(SpawnLocalPlayer(0.3f, false));
+        }
         if (PhotonNetwork.IsMasterClient) SetupLevelAsMaster();
+    }
+
+    public override void OnRoomPropertiesUpdate(Hashtable propertiesThatChanged)
+    {
+        if (propertiesThatChanged.ContainsKey(NetKeys.LEVEL_RESULT_KEY) ||
+            propertiesThatChanged.ContainsKey(NetKeys.LEVEL_KEY))
+        {
+            TryApplyLevelResult();
+        }
+        if (propertiesThatChanged.ContainsKey(NetKeys.LEVEL_KEY) ||
+            propertiesThatChanged.ContainsKey(NetKeys.START_TIME_KEY))
+        {
+            TryInitializeLevel();
+        }
     }
 
     // ------------------------------------------------------------------ Creacion de objetos
@@ -93,14 +136,18 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
         // que ya existian (incluido nuestro avatar) y no hay que crearlo dos veces.
         yield return new WaitForSeconds(delay);
 
-        if (PhotonNetwork.InRoom)
+        if (IsCurrentLevel && !LevelFinished && !advancingFromDebug)
         {
             PlayerController mine = FindLocalPlayer();
             if (mine == null)
             {
                 Vector3 position = SpawnPosition(RoomProps.GetSlot(PhotonNetwork.LocalPlayer));
                 // El prefab debe estar en una carpeta Resources y tener una PhotonView en su raiz.
-                PhotonNetwork.Instantiate(playerPrefabName, position, Quaternion.identity, 0);
+                GameObject avatar = PhotonNetwork.Instantiate(playerPrefabName, position, Quaternion.identity, 0);
+                if (avatar != null)
+                {
+                    Debug.Log($"[Transicion] Avatar creado: escena={gameObject.scene.name}, actor={PhotonNetwork.LocalPlayer.ActorNumber}, ViewID={avatar.GetComponent<PhotonView>()?.ViewID}.");
+                }
             }
             else if (isRejoin)
             {
@@ -123,9 +170,12 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
 
     private PlayerController FindLocalPlayer()
     {
+        Player localPlayer = PhotonNetwork.LocalPlayer;
+        if (localPlayer == null) return null;
         foreach (PlayerController p in PlayerController.All)
         {
-            if (p.photonView.IsMine) return p;
+            // IsMine puede ser true para una vista de un actor inactivo controlada por el Master.
+            if (p.gameObject.scene == gameObject.scene && p.photonView.OwnerActorNr == localPlayer.ActorNumber) return p;
         }
         return null;
     }
@@ -141,7 +191,7 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
     // Cosas que deben pasar UNA sola vez para todos: las centralizamos en el MasterClient.
     private void SetupLevelAsMaster()
     {
-        if (!PhotonNetwork.IsMasterClient) return;
+        if (!PhotonNetwork.IsMasterClient || !IsCurrentLevel) return;
 
         // Objetos de la sala: InstantiateRoomObject (no pertenecen a ningun actor).
         if (FindObjectOfType<LevelNetwork>() == null)
@@ -159,9 +209,17 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
 
         // Todos reciben CUANDO arranca el nivel ("la carrera empieza a las...").
         // Cada cliente prepara la cuenta regresiva de forma local y arranca en el momento exacto.
-        if (RoomProps.GetDouble(NetKeys.START_TIME_KEY, -1) < 0)
+        if (!startTimeRequested && RoomProps.GetDouble(NetKeys.START_TIME_KEY, -1) < 0)
         {
-            RoomProps.Set(NetKeys.START_TIME_KEY, PhotonNetwork.Time + countdownSeconds);
+            double startTime = PhotonNetwork.Time + countdownSeconds;
+            startTimeRequested = PhotonNetwork.CurrentRoom.SetCustomProperties(new Hashtable
+            {
+                { NetKeys.START_TIME_KEY, startTime }
+            });
+            if (startTimeRequested)
+            {
+                Debug.Log($"[Transicion] Cuenta regresiva publicada: escena={gameObject.scene.name}, lvl={levelIndex}, start={startTime}, Master={PhotonNetwork.MasterClient?.ActorNumber}.");
+            }
         }
     }
 
@@ -181,6 +239,10 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
             else if (now < startTime) centerText.text = Mathf.CeilToInt((float)(startTime - now)).ToString();
             else if (now < startTime + 1.0) centerText.text = "¡YA!";
             else centerText.text = "";
+        }
+        else if (LevelFinished && nextLevelIndex == -1)
+        {
+            UpdateFinalVictory(now);
         }
 
         if (timerText != null)
@@ -208,10 +270,9 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
 
         // Atajo de prueba (solo Master, en el Editor o builds de desarrollo): saltear nivel.
         if ((Application.isEditor || Debug.isDebugBuild) && PhotonNetwork.IsMasterClient
-            && Input.GetKeyDown(KeyCode.F9) && !LevelFinished)
+            && Input.GetKeyDown(KeyCode.F9) && !LevelFinished && !advancingFromDebug && IsCurrentLevel)
         {
-            LevelFinished = true;
-            GoToNextLevel();
+            advancingFromDebug = GoToNextLevel(levelIndex, LiveOpsManager.NextEnabledLevel(levelIndex));
         }
     }
 
@@ -241,13 +302,6 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
             double respawnAt = (double)data[0];
             StartCoroutine(RespawnAt(respawnAt));
         }
-        else if (eventCode == NetKeys.LevelCompleteEventCode)
-        {
-            object[] data = (object[])photonEvent.CustomData;
-            LevelResult result = (LevelResult)data[0]; // nuestro tipo personalizado
-            double nextLevelAt = (double)data[1];
-            OnLevelCompleted(result, nextLevelAt);
-        }
     }
 
     private IEnumerator RespawnAt(double respawnAt)
@@ -257,7 +311,7 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
         // Si recibimos una hora que ya paso (mucha latencia), reaparecemos ya mismo.
         while (PhotonNetwork.Time < respawnAt) yield return null;
 
-        if (LevelFinished) yield break;
+        if (!IsCurrentLevel || LevelFinished || advancingFromDebug) yield break;
 
         // Soltamos lo que estabamos pisando y volvemos al punto de aparicion.
         PressureButton.ForceReleaseLocal();
@@ -272,39 +326,129 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
         foreach (MovableBlock block in MovableBlock.All) block.ResetToSpawn();
     }
 
-    private void OnLevelCompleted(LevelResult result, double nextLevelAt)
+    private void TryApplyLevelResult()
     {
-        if (LevelFinished) return;
+        if (LevelFinished || advancingFromDebug || !IsCurrentLevel) return;
+        if (!PhotonNetwork.CurrentRoom.CustomProperties.TryGetValue(NetKeys.LEVEL_RESULT_KEY, out object value) ||
+            !(value is LevelResult result) || result.LevelIndex != levelIndex) return;
+
+        double confirmedAdvanceAt = RoomProps.GetDouble(NetKeys.ADVANCE_AT_KEY, -1);
+        int confirmedNextLevel = RoomProps.GetInt(NetKeys.NEXT_LEVEL_KEY, -2);
+        if (confirmedAdvanceAt < 0 || (confirmedNextLevel != -1 &&
+            (confirmedNextLevel <= levelIndex || confirmedNextLevel >= NetKeys.LEVEL_SCENES.Length))) return;
+
+        OnLevelCompleted(result, confirmedAdvanceAt, confirmedNextLevel);
+    }
+
+    private void OnLevelCompleted(LevelResult result, double nextLevelAt, int destinationLevel)
+    {
         LevelFinished = true;
         finalTime = result.Time;
+        completedLevelIndex = result.LevelIndex;
+        nextLevelIndex = destinationLevel;
+        advanceAt = nextLevelAt;
+        ScheduleAdvance();
 
-        // Guardado local entre sesiones (serializacion a JSON encriptado).
-        bool isRecord = SaveSystem.RegisterLevelResult(result.LevelIndex, result.Time, result.Deaths);
+        // El perfil local no puede decidir si la partida compartida avanza.
+        bool isRecord = false;
+        try
+        {
+            isRecord = SaveSystem.RegisterLevelResult(result.LevelIndex, result.Time, result.Deaths);
+        }
+        catch (System.Exception exception)
+        {
+            Debug.LogWarning($"[Transicion] No se pudo guardar el resultado local del nivel {result.LevelIndex}: {exception.Message}");
+        }
 
-        resultMessage = "¡NIVEL " + (result.LevelIndex + 1) + " COMPLETADO!\n" +
+        if (nextLevelIndex == -1)
+        {
+            ShowFinalVictory();
+        }
+        else
+        {
+            resultMessage = "¡NIVEL " + (result.LevelIndex + 1) + " COMPLETADO!\n" +
                         "Tiempo: " + FormatTime(result.Time) + "   Muertes: " + result.Deaths +
                         (isRecord ? "\n¡Nuevo record personal!" : "");
-        if (centerText != null) centerText.text = resultMessage;
+            if (centerText != null) centerText.text = resultMessage;
+        }
 
-        StartCoroutine(NextLevelAt(nextLevelAt));
+        Debug.Log($"[Transicion] Resultado confirmado: escena={gameObject.scene.name}, indiceLocal={levelIndex}, completado={completedLevelIndex}, destino={nextLevelIndex}, avance={advanceAt}, Master={PhotonNetwork.MasterClient?.ActorNumber}.");
     }
 
-    private IEnumerator NextLevelAt(double nextLevelAt)
+    private void ShowFinalVictory()
     {
-        while (PhotonNetwork.Time < nextLevelAt) yield return null;
+        // CanMove bloquea el input. Pausamos los cuerpos para que tampoco se desplacen por inercia.
+        foreach (PlayerController player in PlayerController.All)
+        {
+            if (player.gameObject.scene == gameObject.scene)
+                player.GetComponent<Rigidbody2D>().simulated = false;
+        }
 
-        // Lo hace quien sea Master EN ESTE MOMENTO (puede no ser el que completo el nivel).
-        if (PhotonNetwork.IsMasterClient) GoToNextLevel();
+        int levels = RoomProps.GetInt(NetKeys.MATCH_LEVELS_KEY, 0);
+        float time = (float)RoomProps.GetDouble(NetKeys.MATCH_TIME_KEY, 0);
+        int deaths = RoomProps.GetInt(NetKeys.MATCH_DEATHS_KEY, 0);
+        resultMessage = "<size=76>¡VICTORIA!</size>\n" +
+            "<size=40>¡Completaron la partida cooperativa!</size>\n\n" +
+            $"<size=36>Niveles completados: {levels}\nTiempo total: {FormatTime(time)}\nMuertes acumuladas: {deaths}</size>";
+
+        if (centerText == null) return;
+
+        // Reutilizamos el texto y el Canvas del HUD. El panel vive solo en esta escena.
+        GameObject overlay = new GameObject("Victoria final", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        RectTransform panel = (RectTransform)overlay.transform;
+        panel.SetParent(centerText.transform.parent, false);
+        StretchVictoryRect(panel, Vector2.zero, Vector2.zero);
+        Image background = overlay.GetComponent<Image>();
+        background.color = new Color(0.06f, 0.08f, 0.14f, 0.94f);
+        background.raycastTarget = false;
+
+        centerText.rectTransform.SetParent(panel, false);
+        StretchVictoryRect(centerText.rectTransform, new Vector2(40f, 32f), new Vector2(-40f, -32f));
+        centerText.color = Color.white;
+        centerText.supportRichText = true;
+        UpdateFinalVictory(PhotonNetwork.Time);
     }
 
-    private void GoToNextLevel()
+    private static void StretchVictoryRect(RectTransform rect, Vector2 insetMin, Vector2 insetMax)
     {
-        if (PhotonManager.Instance == null) return;
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = insetMin;
+        rect.offsetMax = insetMax;
+    }
 
-        // LiveOps: saltea los niveles deshabilitados.
-        int next = LiveOpsManager.NextEnabledLevel(levelIndex);
-        if (next >= 0) PhotonManager.Instance.GoToLevel(next);
-        else PhotonManager.Instance.ReturnToMenu();
+    private void UpdateFinalVictory(double now)
+    {
+        if (centerText == null) return;
+        int seconds = Mathf.CeilToInt(Mathf.Max(0f, (float)(advanceAt - now)));
+        if (seconds == displayedVictorySeconds) return;
+
+        displayedVictorySeconds = seconds;
+        centerText.text = resultMessage + $"\n\n<size=32>Regreso al lobby en {seconds} s</size>";
+    }
+
+    private void ScheduleAdvance()
+    {
+        if (advanceRoutine == null) advanceRoutine = StartCoroutine(NextLevelAt());
+    }
+
+    private IEnumerator NextLevelAt()
+    {
+        // Ceder un frame garantiza que ScheduleAdvance ya guardó la referencia a esta corrutina.
+        yield return null;
+        while (IsCurrentLevel && PhotonNetwork.Time < advanceAt) yield return null;
+        advanceRoutine = null;
+
+        if (IsCurrentLevel && PhotonNetwork.IsMasterClient) GoToNextLevel(completedLevelIndex, nextLevelIndex);
+    }
+
+    private bool GoToNextLevel(int completedIndex, int next)
+    {
+        if (!IsCurrentLevel || completedIndex != levelIndex || PhotonManager.Instance == null) return false;
+
+        string destination = next >= 0 ? NetKeys.LEVEL_SCENES[next] : NetKeys.MENU_SCENE;
+        Debug.Log($"[Transicion] Destino elegido: escena={gameObject.scene.name}, indiceLocal={levelIndex}, lvl={RoomProps.GetInt(NetKeys.LEVEL_KEY, -1)}, completado={completedIndex}, destino={destination}, Master={PhotonNetwork.MasterClient?.ActorNumber}.");
+        return next >= 0 ? PhotonManager.Instance.GoToLevel(next) : PhotonManager.Instance.ReturnToMenu();
     }
 
     // ------------------------------------------------------------------ Cambios en la sala
@@ -312,7 +456,8 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
     public override void OnJoinedRoom()
     {
         // Seamless reconnection: volvimos a la sala estando en la misma escena.
-        StartCoroutine(SpawnLocalPlayer(1.0f, true));
+        TryApplyLevelResult();
+        if (initialized && !LevelFinished) StartCoroutine(SpawnLocalPlayer(1.0f, true));
         if (statusText != null) statusText.text = "";
     }
 
@@ -323,8 +468,10 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
         // Si el Master anterior se fue antes de terminar de armar el nivel, lo termina el nuevo.
         if (PhotonNetwork.IsMasterClient)
         {
-            SetupLevelAsMaster();
-            if (LevelFinished) StartCoroutine(NextLevelAt(PhotonNetwork.Time + 2.0));
+            startTimeRequested = false;
+            TryApplyLevelResult();
+            TryInitializeLevel();
+            if (LevelFinished && IsCurrentLevel) ScheduleAdvance();
         }
     }
 
