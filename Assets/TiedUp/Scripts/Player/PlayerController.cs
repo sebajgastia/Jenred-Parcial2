@@ -17,6 +17,13 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
     // Latencia del ultimo paquete recibido (para mostrar en la UI de red).
     public static float LastPacketLatencyMs { get; private set; }
 
+    // animaciones related
+    [SerializeField] private Animator animator;
+    private bool isMoving;
+    private bool isRising;
+    private const byte FLAG_MOVING = 8;
+    private const byte FLAG_RISING = 16;
+
     [Header("Movimiento")]
     public float moveSpeed = 6f;
     public float jumpVelocity = 12f;
@@ -85,6 +92,15 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
             rb.gravityScale = 0f;
             rb.isKinematic = true;
         }
+    }
+    private void UpdateAnimation()
+    {
+        if (animator == null)
+            return;
+
+        animator.SetBool("IsGrounded", IsGrounded && !isRising);
+        animator.SetBool("IsMoving", isMoving);
+        animator.SetBool("IsRising", isRising);
     }
 
     private void OnEnable()
@@ -213,6 +229,9 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
         ApplyRope(ref velocity);
 
         rb.velocity = velocity;
+        isMoving = Mathf.Abs(velocity.x) > 0.05f;
+        isRising = velocity.y > 0.05f;
+        UpdateAnimation();
     }
 
     // ------------------------------------------------------------------ Soga
@@ -356,6 +375,9 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
             if (facingRight) flags |= FLAG_FACING_RIGHT;
             if (IsDead) flags |= FLAG_DEAD;
 
+            if (isMoving) flags |= FLAG_MOVING;
+            if (isRising) flags |= FLAG_RISING;
+
             // Compresion Delta: si no cambio nada, no mandamos nada (salvo un sync cada 2 segundos)
             bool changed = (position - lastSentPosition).sqrMagnitude > 0.0001f || flags != lastSentFlags;
             if (changed || Time.time > nextFullSync)
@@ -387,6 +409,9 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
 
             targetPosition = new Vector2(x, y);
             IsGrounded = (flags & FLAG_GROUNDED) != 0;
+            isMoving = (flags & FLAG_MOVING) != 0;
+            isRising = (flags & FLAG_RISING) != 0;
+            UpdateAnimation();
             facingRight = (flags & FLAG_FACING_RIGHT) != 0;
             if (body != null) body.flipX = !facingRight;
             SetDead((flags & FLAG_DEAD) != 0);

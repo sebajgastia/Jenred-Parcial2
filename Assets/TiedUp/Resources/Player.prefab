@@ -96,6 +96,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ae589850e3b15d9448388bf41dc16eba, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  animator: {fileID: 1598560313567386491}
   moveSpeed: 6
   jumpVelocity: 12
   airAcceleration: 40
@@ -239,6 +240,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1745085024895851472}
   - component: {fileID: 1947707486746212479}
+  - component: {fileID: 1598560313567386491}
   m_Layer: 0
   m_Name: Body
   m_TagString: Untagged
@@ -313,3 +315,23 @@ SpriteRenderer:
   m_WasSpriteAssigned: 1
   m_MaskInteraction: 0
   m_SpriteSortPoint: 0
+--- !u!95 &1598560313567386491
+Animator:
+  serializedVersion: 5
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8520756265262994263}
+  m_Enabled: 1
+  m_Avatar: {fileID: 0}
+  m_Controller: {fileID: 9100000, guid: 436e23b34d56ad54ab17fb6687a287dd, type: 2}
+  m_CullingMode: 0
+  m_UpdateMode: 0
+  m_ApplyRootMotion: 0
+  m_LinearVelocityBlending: 0
+  m_StabilizeFeet: 0
+  m_WarningMessage: 
+  m_HasTransformHierarchy: 1
+  m_AllowConstantClipSamplingOptimization: 1
+  m_KeepAnimatorStateOnDisable: 0
