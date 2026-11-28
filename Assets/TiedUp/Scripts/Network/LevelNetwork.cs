@@ -120,7 +120,8 @@ public class LevelNetwork : MonoBehaviourPunCallbacks
     [PunRPC]
     private void RPC_ButtonReport(int buttonId, bool pressed, PhotonMessageInfo info)
     {
-        if (!PhotonNetwork.IsMasterClient || info.Sender == null) return;
+        if (!PhotonNetwork.IsMasterClient || info.Sender == null || info.Sender.IsInactive) return;
+        if (pressed && GameManager.Instance != null && GameManager.Instance.IsWaitingForTeam) return;
 
         Dictionary<int, double> actors;
         if (!pressers.TryGetValue(buttonId, out actors))
@@ -237,7 +238,8 @@ public class LevelNetwork : MonoBehaviourPunCallbacks
     [PunRPC]
     private void RPC_KeyReport(int keyId, PhotonMessageInfo info)
     {
-        if (!PhotonNetwork.IsMasterClient) return;
+        if (!PhotonNetwork.IsMasterClient || info.Sender == null || info.Sender.IsInactive ||
+            GameManager.Instance == null || !GameManager.Instance.CanMove) return;
 
         // Concurrencia: si dos jugadores la tocan a la vez llegan dos avisos.
         // El primero la agarra; el segundo encuentra el bit ya prendido y se ignora.
@@ -253,7 +255,7 @@ public class LevelNetwork : MonoBehaviourPunCallbacks
     [PunRPC]
     private void RPC_ExitReport(bool inside, PhotonMessageInfo info)
     {
-        if (!PhotonNetwork.IsMasterClient || info.Sender == null) return;
+        if (!PhotonNetwork.IsMasterClient || info.Sender == null || info.Sender.IsInactive) return;
 
         if (inside) actorsInExit.Add(info.Sender.ActorNumber);
         else actorsInExit.Remove(info.Sender.ActorNumber);
@@ -274,20 +276,22 @@ public class LevelNetwork : MonoBehaviourPunCallbacks
             active++;
             if (!actorsInExit.Contains(p.ActorNumber)) return;
         }
-        if (active == 0) return;
+        if (active < NetKeys.MIN_PLAYERS) return;
 
         CompleteLevel(game);
     }
 
     private void CompleteLevel(GameManager game)
     {
+        if (!PhotonNetwork.IsMasterClient || !game.CanMove ||
+            RoomProps.ActivePlayerCount() < NetKeys.MIN_PLAYERS) return;
         double now = PhotonNetwork.Time;
-        double startTime = RoomProps.GetDouble(NetKeys.START_TIME_KEY, now);
+        double startTime = RoomProps.GetDouble(NetKeys.START_TIME_KEY, game.GameplayTime);
 
         LevelResult result = new LevelResult();
         result.LevelIndex = game.LevelIndex;
         result.Deaths = masterDeaths;
-        result.Time = (float)(now - startTime);
+        result.Time = (float)(game.GameplayTime - startTime);
 
         // El Master fija el destino con la máscara de LiveOps vigente al confirmar la victoria.
         int nextLevel = LiveOpsManager.NextEnabledLevel(result.LevelIndex);
@@ -299,7 +303,8 @@ public class LevelNetwork : MonoBehaviourPunCallbacks
             { NetKeys.NEXT_LEVEL_KEY, nextLevel },
             { NetKeys.MATCH_LEVELS_KEY, RoomProps.GetInt(NetKeys.MATCH_LEVELS_KEY, 0) + 1 },
             { NetKeys.MATCH_TIME_KEY, RoomProps.GetDouble(NetKeys.MATCH_TIME_KEY, 0) + result.Time },
-            { NetKeys.MATCH_DEATHS_KEY, RoomProps.GetInt(NetKeys.MATCH_DEATHS_KEY, 0) + result.Deaths }
+            { NetKeys.MATCH_DEATHS_KEY, RoomProps.GetInt(NetKeys.MATCH_DEATHS_KEY, 0) + result.Deaths },
+            { NetKeys.MATCH_COMPLETED_MASK_KEY, RoomProps.GetInt(NetKeys.MATCH_COMPLETED_MASK_KEY, 0) | (1 << result.LevelIndex) }
         };
 
         // CAS: el resultado y los acumulados se confirman juntos, una vez para este nivel.
@@ -308,6 +313,7 @@ public class LevelNetwork : MonoBehaviourPunCallbacks
         {
             { NetKeys.LEVEL_KEY, result.LevelIndex },
             { NetKeys.START_TIME_KEY, startTime },
+            { NetKeys.TEAM_PAUSE_AT_KEY, -1.0 },
             { NetKeys.ADVANCE_AT_KEY, -1.0 }
         };
         completionSent = PhotonNetwork.CurrentRoom.SetCustomProperties(resultProperties, expectedProperties);
@@ -322,16 +328,19 @@ public class LevelNetwork : MonoBehaviourPunCallbacks
     [PunRPC]
     private void RPC_PlatformReport(int platformId, PhotonMessageInfo info)
     {
-        if (!PhotonNetwork.IsMasterClient) return;
+        GameManager game = GameManager.Instance;
+        if (!PhotonNetwork.IsMasterClient || info.Sender == null || info.Sender.IsInactive || game == null ||
+            game.TeamWaitExpired || (!game.CanMove && !game.IsWaitingForTeam)) return;
 
         TemporaryPlatform platform;
         if (!platforms.TryGetValue(platformId, out platform)) return;
 
         // Si ya esta cayendo (otro jugador la piso antes), ignoramos el segundo aviso.
         double busyUntil;
-        if (platformBusyUntil.TryGetValue(platformId, out busyUntil) && PhotonNetwork.Time < busyUntil) return;
+        if (platformBusyUntil.TryGetValue(platformId, out busyUntil) && game.GameplayTime < busyUntil) return;
 
-        double fallAt = PhotonNetwork.Time + platform.fallDelay;
+        // Un contacto en tránsito conserva su caída pendiente en el reloj de juego congelado.
+        double fallAt = game.GameplayTime + platform.fallDelay;
         platformBusyUntil[platformId] = fallAt + platform.respawnDelay;
 
         // RpcTarget.All: todas las instancias reciben el mismo momento de caida.
@@ -350,17 +359,21 @@ public class LevelNetwork : MonoBehaviourPunCallbacks
     [PunRPC]
     private void RPC_DeathReport(PhotonMessageInfo info)
     {
-        if (!PhotonNetwork.IsMasterClient) return;
+        GameManager game = GameManager.Instance;
+        if (!PhotonNetwork.IsMasterClient || completionSent || info.Sender == null ||
+            info.Sender.IsInactive || game == null || game.LevelFinished || game.TeamWaitExpired) return;
+        // Una muerte enviada antes de parar la física puede llegar mientras el equipo espera.
+        if (!game.CanMove && !game.IsWaitingForTeam) return;
 
         // Si dos jugadores mueren casi juntos llegan dos avisos: contamos una sola muerte
         // y programamos un solo respawn. Una muerte que ocurrio ANTES del respawn ya programado
         // (segun el timestamp de envio) queda cubierta por ese mismo respawn.
-        if (respawnScheduledFor > 0 && info.SentServerTime < respawnScheduledFor) return;
+        if (respawnScheduledFor > 0 && game.GetGameplayTime(info.SentServerTime) < respawnScheduledFor) return;
 
         masterDeaths++;
         RoomProps.Set(NetKeys.DEATHS_KEY, masterDeaths);
 
-        respawnScheduledFor = PhotonNetwork.Time + respawnDelay;
+        respawnScheduledFor = game.GameplayTime + respawnDelay;
 
         // RaiseEvent: evento de partida que no depende de un objeto en particular.
         // Mandamos el MOMENTO del respawn para que todos reaparezcan en el mismo instante.
@@ -380,6 +393,13 @@ public class LevelNetwork : MonoBehaviourPunCallbacks
     public override void OnRoomPropertiesUpdate(Hashtable propertiesThatChanged)
     {
         ApplyRoomState();
+        if (propertiesThatChanged.ContainsKey(NetKeys.TEAM_PAUSE_AT_KEY))
+        {
+            // Si ganó la escritura de pausa, una solicitud de resultado anterior pudo fallar su CAS.
+            if (RoomProps.GetDouble(NetKeys.TEAM_PAUSE_AT_KEY, -1) >= 0 &&
+                RoomProps.GetDouble(NetKeys.ADVANCE_AT_KEY, -1) < 0) completionSent = false;
+            CheckExit();
+        }
     }
 
     private void ApplyRoomState()

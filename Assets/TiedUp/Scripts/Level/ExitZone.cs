@@ -25,7 +25,7 @@ public class ExitZone : MonoBehaviour
     private bool IsLocalPlayer(Collider2D other)
     {
         PlayerController player = other.GetComponent<PlayerController>();
-        return player != null && player.photonView.IsMine;
+        return player != null && player.HasLocalControl;
     }
 
     private void OnTriggerEnter2D(Collider2D other)

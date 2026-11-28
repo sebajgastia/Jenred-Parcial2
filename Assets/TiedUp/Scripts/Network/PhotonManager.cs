@@ -42,7 +42,12 @@ public class PhotonManager : MonoBehaviourPunCallbacks
 
     private int rejoinAttempts;
     private bool leavingOnPurpose;
+    private bool showIncompleteGameNotice;
+    public const string IncompleteGameNotice = "No se puede continuar la partida: faltan jugadores.";
     private int? pendingLevelIndex;
+    private MatchCheckpoint pendingInitialCheckpoint;
+    private float transitionRequestedAt;
+    public bool IsTransitionPending => pendingLevelIndex.HasValue;
 
     void Awake()
     {
@@ -71,8 +76,8 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         if (!PhotonNetwork.IsConnected)
         {
             SetStatus("Conectando al servidor...");
-            // Las versiones anteriores esperan un RaiseEvent en lugar del resultado en la Room.
-            PhotonNetwork.GameVersion = "2";
+            // Separa clientes que no conocen la pausa compartida y su reloj de gameplay.
+            PhotonNetwork.GameVersion = "4";
             PhotonNetwork.ConnectUsingSettings();
         }
     }
@@ -92,7 +97,8 @@ public class PhotonManager : MonoBehaviourPunCallbacks
     public override void OnJoinedLobby()
     {
         cachedRoomList.Clear();
-        SetStatus("En el lobby. Crea una sala o unite a una.");
+        SetStatus(showIncompleteGameNotice ? IncompleteGameNotice : "En el lobby. Crea una sala o unite a una.");
+        showIncompleteGameNotice = false;
         if (OnLobbyReady != null) OnLobbyReady();
     }
 
@@ -163,10 +169,22 @@ public class PhotonManager : MonoBehaviourPunCallbacks
 
     public void LeaveRoom()
     {
-        if (!PhotonNetwork.InRoom) return;
-        leavingOnPurpose = true;
-        // becomeInactive: false -> Hard Disconnect de la sala (no queremos volver)
-        PhotonNetwork.LeaveRoom(false);
+        TryLeaveRoom();
+    }
+
+    public void LeaveIncompleteGame()
+    {
+        if (!TryLeaveRoom()) return;
+        showIncompleteGameNotice = true;
+        SetStatus(IncompleteGameNotice);
+    }
+
+    private bool TryLeaveRoom()
+    {
+        if (!PhotonNetwork.InRoom || leavingOnPurpose) return false;
+        // Salimos de esta Room conservando el flujo normal al Master Server y al lobby.
+        leavingOnPurpose = PhotonNetwork.LeaveRoom(false);
+        return leavingOnPurpose;
     }
 
     public void SetNickname(string nickname)
@@ -174,7 +192,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         if (string.IsNullOrEmpty(nickname)) return;
         PhotonNetwork.NickName = nickname;
         SaveSystem.Data.Nickname = nickname;
-        SaveSystem.Save();
+        if (!SaveSystem.Save()) SetStatus("El apodo se cambió, pero no se pudo guardar el perfil.");
     }
 
     public override void OnJoinedRoom()
@@ -186,14 +204,17 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         IsRejoining = false;
         rejoinAttempts = 0;
         leavingOnPurpose = false;
+        showIncompleteGameNotice = false;
 
         SetStatus("En la sala: " + roomName);
-        string avatarId = PlayerPrefs.GetString(NetKeys.AVATAR_PREF_KEY, "rana");
+        string avatarId = PlayerPrefs.GetString(SaveSystem.AvatarPreferenceKey, "rana");
 
         PhotonNetwork.LocalPlayer.SetCustomProperties(new Hashtable
-    {
-        { NetKeys.AVATAR_KEY, avatarId }
-    });
+        {
+            { NetKeys.AVATAR_KEY, avatarId },
+            { NetKeys.PROFILE_ID_KEY, SaveSystem.HasPersistentIdentity ? SaveSystem.Data.PlayerId : null }
+        });
+        SaveConfirmedCheckpoint();
         AssignSlots();
         if (OnRoom != null) OnRoom();
         if (OnPlayersChanged != null) OnPlayersChanged();
@@ -202,6 +223,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
     public override void OnLeftRoom()
     {
         pendingLevelIndex = null;
+        pendingInitialCheckpoint = null;
         if (OnRoomLeft != null) OnRoomLeft();
 
         // Si salimos a proposito desde un nivel, volvemos al menu de forma local.
@@ -251,13 +273,19 @@ public class PhotonManager : MonoBehaviourPunCallbacks
 
     public override void OnRoomPropertiesUpdate(Hashtable propertiesThatChanged)
     {
+        if (propertiesThatChanged.ContainsKey(NetKeys.LEVEL_RESULT_KEY)) SaveConfirmedCheckpoint();
         if (propertiesThatChanged.ContainsKey(NetKeys.LEVEL_KEY)) LoadConfirmedTransition();
         if (OnRoomPropsChanged != null) OnRoomPropsChanged();
     }
 
     public override void OnMasterClientSwitched(Player newMasterClient)
     {
-        if (!PhotonNetwork.IsMasterClient) pendingLevelIndex = null;
+        if (!PhotonNetwork.IsMasterClient)
+        {
+            pendingLevelIndex = null;
+            pendingInitialCheckpoint = null;
+        }
+        else LoadConfirmedTransition();
         // Photon NO migra informacion al nuevo Master: lo que importa esta en Custom Properties,
         // asi que el nuevo Master solo tiene que seguir trabajando con lo que ya esta guardado.
         Debug.Log("Nuevo Master Client: " + newMasterClient.NickName);
@@ -305,7 +333,22 @@ public class PhotonManager : MonoBehaviourPunCallbacks
 
     public void StartGame()
     {
-        if (!PhotonNetwork.IsMasterClient || SceneManager.GetActiveScene().name != NetKeys.MENU_SCENE) return;
+        StartNewGame(null);
+    }
+
+    public void StartNewGame(string overwriteMatchId)
+    {
+        if (!CanStartFromMenu()) return;
+        if (!CheckpointStore.TryLoad(out MatchCheckpoint existing, out string error))
+        {
+            SetStatus(error);
+            return;
+        }
+        if (existing != null && !existing.Finished && existing.MatchId != overwriteMatchId)
+        {
+            SetStatus("Confirmá que querés sobrescribir la partida pendiente.");
+            return;
+        }
 
         int first = LiveOpsManager.NextEnabledLevel(-1);
         if (first < 0)
@@ -314,7 +357,83 @@ public class PhotonManager : MonoBehaviourPunCallbacks
             return;
         }
 
-        GoToLevel(first);
+        var roster = new List<CheckpointPlayer>();
+        var ids = new HashSet<string>();
+        foreach (Player player in PhotonNetwork.PlayerList)
+        {
+            if (player.IsInactive) continue;
+            if (!player.CustomProperties.TryGetValue(NetKeys.PROFILE_ID_KEY, out object value) ||
+                !(value is string id) || !Guid.TryParseExact(id, "N", out _) || !ids.Add(id))
+            {
+                SetStatus("Cada integrante necesita un perfil guardado distinto. Para dos instancias, usá perfiles separados.");
+                return;
+            }
+            roster.Add(new CheckpointPlayer { PlayerId = id, Nickname = player.NickName });
+        }
+
+        var checkpoint = new MatchCheckpoint
+        {
+            MatchId = Guid.NewGuid().ToString("N"),
+            Players = roster.ToArray(),
+            PendingLevel = first
+        };
+        if (!checkpoint.IsValid())
+        {
+            SetStatus("No se pudo preparar el equipo para el guardado.");
+            return;
+        }
+        if (!RequestTransition(first, checkpoint, true))
+            SetStatus("No se pudo iniciar la partida. Volvé a intentar.");
+    }
+
+    private bool CanStartFromMenu()
+    {
+        if (!PhotonNetwork.InRoom || !PhotonNetwork.IsMasterClient || IsTransitionPending ||
+            SceneManager.GetActiveScene().name != NetKeys.MENU_SCENE) return false;
+        if (RoomProps.ActivePlayerCount() >= NetKeys.MIN_PLAYERS && SaveSystem.HasPersistentIdentity) return true;
+        SetStatus("Se necesitan al menos dos jugadores activos y un perfil local guardado.");
+        return false;
+    }
+
+    public void ContinueGame()
+    {
+        if (!CanStartFromMenu()) return;
+        if (!CheckpointStore.TryLoad(out MatchCheckpoint checkpoint, out string error))
+        {
+            SetStatus(error);
+            return;
+        }
+        if (checkpoint == null || checkpoint.Finished)
+        {
+            SetStatus("No hay una partida pendiente en este perfil.");
+            return;
+        }
+        if (!LiveOpsManager.IsLevelEnabled(checkpoint.PendingLevel))
+        {
+            SetStatus("El nivel guardado está deshabilitado. Se conserva el checkpoint.");
+            return;
+        }
+        if (!MatchesCheckpointRoster(checkpoint))
+        {
+            SetStatus("La sala no tiene el equipo requerido por el guardado.");
+            return;
+        }
+        if (!RequestTransition(checkpoint.PendingLevel, checkpoint))
+            SetStatus("No se pudo continuar la partida. Volvé a intentar.");
+    }
+
+    public bool MatchesCheckpointRoster(MatchCheckpoint checkpoint)
+    {
+        // La política de integrantes se aplica sobre IDs persistentes de actores activos.
+        var expected = new HashSet<string>();
+        foreach (CheckpointPlayer player in checkpoint.Players) expected.Add(player.PlayerId);
+        foreach (Player player in PhotonNetwork.PlayerList)
+        {
+            if (player.IsInactive) continue;
+            if (!player.CustomProperties.TryGetValue(NetKeys.PROFILE_ID_KEY, out object value) ||
+                !(value is string id) || !expected.Remove(id)) return false;
+        }
+        return expected.Count == 0;
     }
 
     public bool GoToLevel(int levelIndex)
@@ -328,7 +447,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         return RequestTransition(-1);
     }
 
-    private bool RequestTransition(int levelIndex)
+    private bool RequestTransition(int levelIndex, MatchCheckpoint checkpoint = null, bool saveInitial = false)
     {
         if (!PhotonNetwork.InRoom || !PhotonNetwork.IsMasterClient ||
             !PhotonNetwork.IsMessageQueueRunning || pendingLevelIndex.HasValue) return false;
@@ -350,26 +469,34 @@ public class PhotonManager : MonoBehaviourPunCallbacks
             { NetKeys.START_TIME_KEY, -1.0 },
             { NetKeys.LEVEL_RESULT_KEY, null },
             { NetKeys.ADVANCE_AT_KEY, -1.0 },
+            { NetKeys.TEAM_PAUSE_AT_KEY, -1.0 },
+            { NetKeys.TEAM_PAUSED_TIME_KEY, 0.0 },
             { NetKeys.NEXT_LEVEL_KEY, null },
             { NetKeys.DOORS_KEY, 0 },
             { NetKeys.BUTTONS_KEY, 0 },
             { NetKeys.KEYS_KEY, 0 },
             { NetKeys.DEATHS_KEY, 0 }
         };
-        if (activeScene == NetKeys.MENU_SCENE)
+        if (checkpoint != null)
         {
-            // La misma Room puede alojar varias partidas. Reiniciamos los acumulados al empezar.
-            props[NetKeys.MATCH_LEVELS_KEY] = 0;
-            props[NetKeys.MATCH_TIME_KEY] = 0.0;
-            props[NetKeys.MATCH_DEATHS_KEY] = 0;
+            // El eco confirma destino y acumulados en el mismo mensaje, antes de cargar.
+            props[NetKeys.MATCH_ID_KEY] = checkpoint.MatchId;
+            props[NetKeys.CHECKPOINT_HOST_KEY] = SaveSystem.Data.PlayerId;
+            props[NetKeys.MATCH_COMPLETED_MASK_KEY] = checkpoint.CompletedLevelsMask;
+            props[NetKeys.MATCH_LEVELS_KEY] = checkpoint.CompletedCount;
+            props[NetKeys.MATCH_TIME_KEY] = checkpoint.TotalTime;
+            props[NetKeys.MATCH_DEATHS_KEY] = checkpoint.TotalDeaths;
         }
-        if (!PhotonNetwork.CurrentRoom.SetCustomProperties(props))
+        var expected = new Hashtable { { NetKeys.LEVEL_KEY, roomLevel } };
+        if (!PhotonNetwork.CurrentRoom.SetCustomProperties(props, expected))
         {
             Debug.LogWarning($"[Transicion] Photon no pudo enviar el estado para {destination}.");
             return false;
         }
 
         pendingLevelIndex = levelIndex;
+        pendingInitialCheckpoint = saveInitial ? checkpoint : null;
+        transitionRequestedAt = Time.realtimeSinceStartup;
         if (activeScene == NetKeys.MENU_SCENE)
         {
             PhotonNetwork.CurrentRoom.IsOpen = false;
@@ -382,15 +509,24 @@ public class PhotonManager : MonoBehaviourPunCallbacks
 
     private void LoadConfirmedTransition()
     {
-        if (!pendingLevelIndex.HasValue || !PhotonNetwork.IsMasterClient) return;
-        int levelIndex = pendingLevelIndex.Value;
-        if (RoomProps.GetInt(NetKeys.LEVEL_KEY, -2) != levelIndex ||
+        if (!PhotonNetwork.InRoom || !PhotonNetwork.IsMasterClient || !PhotonNetwork.IsMessageQueueRunning) return;
+        int levelIndex = RoomProps.GetInt(NetKeys.LEVEL_KEY, -2);
+        if (levelIndex < -1 || levelIndex >= NetKeys.LEVEL_SCENES.Length ||
+            (pendingLevelIndex.HasValue && pendingLevelIndex.Value != levelIndex) ||
             RoomProps.GetDouble(NetKeys.START_TIME_KEY, 0) != -1) return;
-
-        pendingLevelIndex = null;
         string destination = levelIndex < 0 ? NetKeys.MENU_SCENE : NetKeys.LEVEL_SCENES[levelIndex];
+        if (destination == SceneManager.GetActiveScene().name || !Application.CanStreamedLevelBeLoaded(destination)) return;
+
+        if (pendingInitialCheckpoint != null &&
+            pendingInitialCheckpoint.MatchId == RoomProps.GetString(NetKeys.MATCH_ID_KEY))
+        {
+            SaveCheckpoint(pendingInitialCheckpoint);
+        }
+        pendingInitialCheckpoint = null;
+        pendingLevelIndex = null;
         Debug.Log($"[Transicion] Confirmada: escena={SceneManager.GetActiveScene().name}, lvl={levelIndex}, start=-1, lvlMask={LiveOpsManager.CurrentMask()}, destino={destination}, Master={PhotonNetwork.MasterClient?.ActorNumber}.");
-        PhotonNetwork.DestroyAll();
+        // Si PUN ya publicó el destino, no borremos sus objetos al asumir como Master.
+        if (RoomProps.GetString(NetKeys.PUN_SCENE_KEY) != destination) PhotonNetwork.DestroyAll();
         if (levelIndex < 0)
         {
             PhotonNetwork.CurrentRoom.IsOpen = true;
@@ -401,11 +537,56 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         PhotonNetwork.LoadLevel(destination);
     }
 
+    private void Update()
+    {
+        if (!IsTransitionPending || Time.realtimeSinceStartup - transitionRequestedAt < 5f) return;
+        LoadConfirmedTransition();
+        if (!IsTransitionPending) return;
+        pendingLevelIndex = null;
+        if (PhotonNetwork.IsMasterClient && PhotonNetwork.InRoom &&
+            SceneManager.GetActiveScene().name == NetKeys.MENU_SCENE &&
+            RoomProps.GetInt(NetKeys.LEVEL_KEY, -2) == -1)
+        {
+            PhotonNetwork.CurrentRoom.IsOpen = true;
+            PhotonNetwork.CurrentRoom.IsVisible = true;
+        }
+        SetStatus("Photon no confirmó la transición a tiempo.");
+    }
+
+    private void SaveConfirmedCheckpoint()
+    {
+        // La victoria se decide en el Master. El archivo sigue en el equipo que inició la partida.
+        if (RoomProps.GetString(NetKeys.CHECKPOINT_HOST_KEY) != SaveSystem.Data.PlayerId ||
+            !PhotonNetwork.CurrentRoom.CustomProperties.TryGetValue(NetKeys.LEVEL_RESULT_KEY, out object value) ||
+            !(value is LevelResult result)) return;
+        if (!CheckpointStore.TryLoad(out MatchCheckpoint checkpoint, out string error))
+        {
+            SetStatus(error);
+            return;
+        }
+        if (checkpoint == null || checkpoint.Finished || checkpoint.PendingLevel > result.LevelIndex ||
+            checkpoint.MatchId != RoomProps.GetString(NetKeys.MATCH_ID_KEY)) return;
+
+        checkpoint.PendingLevel = RoomProps.GetInt(NetKeys.NEXT_LEVEL_KEY, -2);
+        checkpoint.Finished = checkpoint.PendingLevel == -1;
+        checkpoint.CompletedLevelsMask = RoomProps.GetInt(NetKeys.MATCH_COMPLETED_MASK_KEY, 0);
+        checkpoint.TotalTime = RoomProps.GetDouble(NetKeys.MATCH_TIME_KEY, 0);
+        checkpoint.TotalDeaths = RoomProps.GetInt(NetKeys.MATCH_DEATHS_KEY, 0);
+        SaveCheckpoint(checkpoint);
+    }
+
+    private void SaveCheckpoint(MatchCheckpoint checkpoint)
+    {
+        if (!CheckpointStore.TrySave(checkpoint))
+            SetStatus("No se pudo guardar el checkpoint. Se conserva el último guardado válido.");
+    }
+
     // ------------------------------------------------------------------ Desconexion / Seamless reconnection
 
     public override void OnDisconnected(DisconnectCause cause)
     {
         pendingLevelIndex = null;
+        pendingInitialCheckpoint = null;
         Debug.Log("Disconnected: " + cause);
 
         bool wasInGame = SceneManager.GetActiveScene().name != NetKeys.MENU_SCENE;

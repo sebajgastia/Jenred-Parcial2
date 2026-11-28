@@ -15,7 +15,7 @@ public class TemporaryPlatform : MonoBehaviour
     public Collider2D solid;
     public SpriteRenderer visual;
 
-    private double fallAt = -1;      // momento (PhotonNetwork.Time) en que se cae
+    private double fallAt = -1;      // Momento de caída en el reloj de gameplay del nivel
     private bool reported;
     private Vector3 visualBasePosition;
 
@@ -29,7 +29,7 @@ public class TemporaryPlatform : MonoBehaviour
         if (reported || fallAt > 0) return;
 
         PlayerController player = collision.collider.GetComponent<PlayerController>();
-        if (player == null || !player.photonView.IsMine) return;
+        if (player == null || !player.HasLocalControl) return;
         if (player.transform.position.y < transform.position.y) return; // solo si esta parado arriba
 
         if (LevelNetwork.Instance == null) return;
@@ -55,7 +55,9 @@ public class TemporaryPlatform : MonoBehaviour
     {
         if (fallAt < 0) return;
 
-        double now = PhotonNetwork.Time;
+        GameManager game = GameManager.Instance;
+        if (game != null && game.IsWaitingForTeam) return;
+        double now = game != null ? game.GameplayTime : PhotonNetwork.Time;
 
         if (now < fallAt)
         {

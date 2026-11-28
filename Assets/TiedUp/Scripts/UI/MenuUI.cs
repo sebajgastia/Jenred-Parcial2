@@ -32,22 +32,26 @@ public class MenuUI : MonoBehaviour
     [Header("General")]
     public Text statusText;
     public NicknameApi nicknameApi;
-    public int minPlayersToStart = 2;
+    public int minPlayersToStart = NetKeys.MIN_PLAYERS;
 
     private PhotonManager photon;
     private Font uiFont;
+    private Button continueButton;
+    private Text startLabel;
+    private Text checkpointInfo;
+    private string overwriteMatchId;
 
     [SerializeField] private Image avatarPreview;
     [SerializeField] private Sprite rana;
     [SerializeField] private Sprite sapo;
     [SerializeField] private Sprite ajolote;
     [SerializeField] private Sprite ranitaLila;
-    private const string AvatarPreferenceKey = "TiedUp.Avatar";
 
     void Start()
     {
         photon = PhotonManager.Instance;
         uiFont = statusText != null ? statusText.font : null;
+        CreateCheckpointControls();
 
         if (nicknameInput != null)
         {
@@ -71,7 +75,7 @@ public class MenuUI : MonoBehaviour
             photon.OnStatus += SetStatus;
             SetStatus(photon.LastStatus);
         }
-        ShowAvatar(PlayerPrefs.GetString(AvatarPreferenceKey, "rana"));
+        ShowAvatar(PlayerPrefs.GetString(SaveSystem.AvatarPreferenceKey, "rana"));
         RefreshSaveInfo();
         ShowCurrentPanel();
     }
@@ -92,6 +96,7 @@ public class MenuUI : MonoBehaviour
 
     private void ShowCurrentPanel()
     {
+        overwriteMatchId = null;
         bool inRoom = PhotonNetwork.InRoom;
         bool inLobby = !inRoom && PhotonNetwork.InLobby;
 
@@ -223,13 +228,30 @@ public class MenuUI : MonoBehaviour
         if (startButton != null)
         {
             startButton.gameObject.SetActive(PhotonNetwork.IsMasterClient);
-            startButton.interactable = RoomProps.ActivePlayerCount() >= minPlayersToStart;
+            startButton.interactable = RoomProps.ActivePlayerCount() >= Mathf.Max(minPlayersToStart, NetKeys.MIN_PLAYERS);
         }
+        RefreshCheckpoint();
     }
 
     private void OnStartGame()
     {
-        if (photon != null) photon.StartGame();
+        if (photon == null) return;
+        if (!CheckpointStore.TryLoad(out MatchCheckpoint checkpoint, out string error))
+        {
+            SetStatus(error);
+            return;
+        }
+        if (checkpoint != null && !checkpoint.Finished && overwriteMatchId != checkpoint.MatchId)
+        {
+            overwriteMatchId = checkpoint.MatchId;
+            RefreshCheckpoint();
+            SetStatus("Confirmá con el botón para reemplazar el guardado pendiente.");
+            return;
+        }
+        if (overwriteMatchId == null) photon.StartGame();
+        else photon.StartNewGame(overwriteMatchId);
+        overwriteMatchId = null;
+        RefreshCheckpoint();
     }
 
     private void OnLeaveRoom()
@@ -238,9 +260,83 @@ public class MenuUI : MonoBehaviour
     }
     public void ChooseAvatar(string id)
     {
-        PlayerPrefs.SetString(AvatarPreferenceKey, id);
+        PlayerPrefs.SetString(SaveSystem.AvatarPreferenceKey, id);
         PlayerPrefs.Save();
         ShowAvatar(id);
+    }
+
+    private void CreateCheckpointControls()
+    {
+        if (startButton == null || levelsText == null || panelRoom == null) return;
+        // Reutiliza el estilo y el Canvas del lobby sin reconstruir la escena de menú.
+        RectTransform start = (RectTransform)startButton.transform;
+        Vector2 center = start.anchoredPosition;
+        float halfWidth = (start.sizeDelta.x - 12f) / 2f;
+        continueButton = Instantiate(startButton, start.parent);
+        continueButton.name = "Continuar partida";
+        continueButton.onClick = new Button.ButtonClickedEvent();
+        continueButton.onClick.AddListener(() =>
+        {
+            overwriteMatchId = null;
+            photon?.ContinueGame();
+            RefreshCheckpoint();
+        });
+        RectTransform resume = (RectTransform)continueButton.transform;
+        start.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, halfWidth);
+        resume.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, halfWidth);
+        start.anchoredPosition = center - Vector2.right * (halfWidth + 12f) / 2f;
+        resume.anchoredPosition = center + Vector2.right * (halfWidth + 12f) / 2f;
+
+        startLabel = startButton.GetComponentInChildren<Text>(true);
+        Text resumeLabel = continueButton.GetComponentInChildren<Text>(true);
+        if (resumeLabel != null)
+        {
+            resumeLabel.fontSize = 24;
+            resumeLabel.text = "Continuar partida";
+        }
+        if (startLabel != null) startLabel.fontSize = 24;
+
+        checkpointInfo = Instantiate(levelsText, start.parent);
+        checkpointInfo.name = "Progreso guardado";
+        checkpointInfo.supportRichText = false;
+        checkpointInfo.raycastTarget = false;
+        checkpointInfo.rectTransform.anchoredPosition = center + Vector2.down * 168f;
+        checkpointInfo.rectTransform.sizeDelta = new Vector2(560f, 120f);
+    }
+
+    private void RefreshCheckpoint()
+    {
+        if (continueButton == null || checkpointInfo == null) return;
+        bool isHost = PhotonNetwork.InRoom && PhotonNetwork.IsMasterClient;
+        continueButton.gameObject.SetActive(isHost);
+        checkpointInfo.gameObject.SetActive(isHost);
+        if (!isHost) return;
+
+        if (startLabel != null) startLabel.text = overwriteMatchId == null ? "Nueva partida" : "Confirmar reemplazo";
+        bool readable = CheckpointStore.TryLoad(out MatchCheckpoint checkpoint, out string error);
+        bool available = readable && checkpoint != null && !checkpoint.Finished;
+        bool levelEnabled = available && LiveOpsManager.IsLevelEnabled(checkpoint.PendingLevel);
+        bool rosterReady = available && photon != null && photon.MatchesCheckpointRoster(checkpoint);
+        continueButton.interactable = levelEnabled && rosterReady;
+        if (!readable)
+        {
+            checkpointInfo.text = error;
+            return;
+        }
+        if (checkpoint == null)
+        {
+            checkpointInfo.text = "No hay una partida guardada.";
+            return;
+        }
+        string[] names = System.Array.ConvertAll(checkpoint.Players, player => player.Nickname);
+        string progress = checkpoint.Finished ? "Partida guardada finalizada" : "Continuar desde nivel " + (checkpoint.PendingLevel + 1);
+        checkpointInfo.text = $"{progress} · {checkpoint.CompletedCount} completados\n" +
+            $"Tiempo: {GameManager.FormatTime((float)checkpoint.TotalTime)} · Muertes: {checkpoint.TotalDeaths}\n" +
+            "Equipo: " + string.Join(", ", names);
+        if (available && !levelEnabled)
+            checkpointInfo.text += "\nEl nivel guardado está deshabilitado.";
+        else if (available && !rosterReady)
+            checkpointInfo.text += "\nSe requiere el equipo original completo y activo.";
     }
     private void ShowAvatar(string id)
     {

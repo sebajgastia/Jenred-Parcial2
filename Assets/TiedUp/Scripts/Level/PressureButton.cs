@@ -42,7 +42,7 @@ public class PressureButton : MonoBehaviour
     private bool IsValidLocalPlayer(Collider2D other)
     {
         PlayerController player = other.GetComponent<PlayerController>();
-        if (player == null || !player.photonView.IsMine) return false;
+        if (player == null || !player.HasLocalControl) return false;
         return requiredSlot < 0 || player.Slot == requiredSlot;
     }
 

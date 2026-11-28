@@ -39,10 +39,27 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
     public ChatUI chat;
 
     public bool LevelFinished { get; private set; }
+    public bool IsFinalVictory => LevelFinished && nextLevelIndex == -1;
     public int LevelIndex => levelIndex;
     public float FinalVictoryDuration => Mathf.Max(1f, finalVictoryDuration);
     private bool IsCurrentLevel => PhotonNetwork.InRoom && levelIndex >= 0 &&
         RoomProps.GetInt(NetKeys.LEVEL_KEY, -1) == levelIndex;
+    private double TeamPauseAt => RoomProps.GetDouble(NetKeys.TEAM_PAUSE_AT_KEY, -1);
+    public bool TeamWaitExpired => TeamPauseAt == -2;
+    private bool HasConfirmedResult => RoomProps.GetDouble(NetKeys.ADVANCE_AT_KEY, -1) >= 0;
+    public bool IsWaitingForTeam => IsCurrentLevel && !LevelFinished && !HasConfirmedResult &&
+        (TeamPauseAt != -1 || RoomProps.ActivePlayerCount() < NetKeys.MIN_PLAYERS);
+
+    // Reloj de gameplay: la espera de reconexión usa Photon.Time real, el nivel excluye las pausas.
+    public double GameplayTime => GetGameplayTime(PhotonNetwork.Time);
+
+    public double GetGameplayTime(double photonTime)
+    {
+        double pauseAt = TeamPauseAt;
+        if (pauseAt == -1 && IsWaitingForTeam) pauseAt = localPauseObservedAt;
+        double now = pauseAt >= 0 ? System.Math.Min(photonTime, pauseAt) : photonTime;
+        return now - RoomProps.GetDouble(NetKeys.TEAM_PAUSED_TIME_KEY, 0);
+    }
 
     // Los jugadores no pueden moverse hasta que llegue el momento de inicio que definio el Master.
     public bool CanMove
@@ -50,8 +67,8 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
         get
         {
             double startTime = RoomProps.GetDouble(NetKeys.START_TIME_KEY, -1);
-            return IsCurrentLevel && !LevelFinished && !advancingFromDebug &&
-                startTime > 0 && PhotonNetwork.Time >= startTime;
+            return IsCurrentLevel && !LevelFinished && !HasConfirmedResult && !advancingFromDebug &&
+                !IsWaitingForTeam && startTime > 0 && GameplayTime >= startTime;
         }
     }
 
@@ -67,6 +84,11 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
     private double advanceAt;
     private Coroutine advanceRoutine;
     private int displayedVictorySeconds = -1;
+    private float nextTeamStateRequest;
+    private double localPauseObservedAt = -1;
+    private bool gameplayFrozen;
+    private float previousTimeScale;
+    private float previousDispatchThreshold;
 
     void Awake()
     {
@@ -77,6 +99,12 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
     {
         if (Instance == this) Instance = null;
         if (PhotonManager.Instance != null) PhotonManager.Instance.OnStatus -= ShowStatus;
+    }
+
+    public override void OnDisable()
+    {
+        SetGameplayFrozen(false);
+        base.OnDisable();
     }
 
     void Start()
@@ -96,6 +124,7 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
         if (centerText != null) centerText.text = "";
 
         TryApplyLevelResult();
+        RefreshTeamPause();
         TryInitializeLevel();
     }
 
@@ -117,10 +146,88 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
         {
             TryApplyLevelResult();
         }
+        if (propertiesThatChanged.ContainsKey(NetKeys.TEAM_PAUSE_AT_KEY))
+            RefreshTeamPause();
         if (propertiesThatChanged.ContainsKey(NetKeys.LEVEL_KEY) ||
             propertiesThatChanged.ContainsKey(NetKeys.START_TIME_KEY))
         {
             TryInitializeLevel();
+        }
+    }
+
+    private void RefreshTeamPause()
+    {
+        bool waiting = IsWaitingForTeam;
+        double now = PhotonNetwork.Time;
+        if (!waiting) localPauseObservedAt = -1;
+        else if (localPauseObservedAt < 0) localPauseObservedAt = now;
+        bool resumed = gameplayFrozen && !waiting;
+        SetGameplayFrozen(waiting);
+        if (resumed && IsCurrentLevel && !LevelFinished && !HasConfirmedResult)
+        {
+            PressureButton.ResendLocalState();
+            if (ExitZone.Instance != null) ExitZone.Instance.ResendLocalState();
+        }
+        if (!waiting) return;
+
+        double pauseAt = TeamPauseAt;
+        if (TeamWaitExpired)
+        {
+            PhotonManager.Instance?.LeaveIncompleteGame();
+            return;
+        }
+        if (!PhotonNetwork.IsMasterClient || Time.realtimeSinceStartup < nextTeamStateRequest) return;
+
+        bool enoughPlayers = RoomProps.ActivePlayerCount() >= NetKeys.MIN_PLAYERS;
+        var changes = new Hashtable();
+        if (pauseAt < 0)
+        {
+            if (enoughPlayers) return;
+            changes[NetKeys.TEAM_PAUSE_AT_KEY] = localPauseObservedAt;
+        }
+        else if (now >= TeamWaitDeadline(pauseAt))
+        {
+            // Guardamos el aborto antes de salir para que un rejoin tardío tampoco reactive el nivel.
+            changes[NetKeys.TEAM_PAUSE_AT_KEY] = -2.0;
+        }
+        else if (enoughPlayers)
+        {
+            changes[NetKeys.TEAM_PAUSE_AT_KEY] = -1.0;
+            changes[NetKeys.TEAM_PAUSED_TIME_KEY] = RoomProps.GetDouble(NetKeys.TEAM_PAUSED_TIME_KEY, 0) + now - pauseAt;
+        }
+        else return;
+
+        nextTeamStateRequest = Time.realtimeSinceStartup + 0.5f;
+        PhotonNetwork.CurrentRoom.SetCustomProperties(changes, new Hashtable
+        {
+            { NetKeys.LEVEL_KEY, levelIndex },
+            { NetKeys.ADVANCE_AT_KEY, -1.0 },
+            { NetKeys.TEAM_PAUSE_AT_KEY, pauseAt }
+        });
+    }
+
+    private static double TeamWaitDeadline(double pauseAt)
+    {
+        // PlayerTTL es el plazo de reserva de Photon, expresado en milisegundos.
+        return pauseAt + PhotonNetwork.CurrentRoom.PlayerTtl / 1000.0;
+    }
+
+    private void SetGameplayFrozen(bool frozen)
+    {
+        if (gameplayFrozen == frozen) return;
+        gameplayFrozen = frozen;
+        if (frozen)
+        {
+            previousTimeScale = Time.timeScale;
+            previousDispatchThreshold = PhotonNetwork.MinimalTimeScaleToDispatchInFixedUpdate;
+            // Sin FixedUpdate, PUN debe poder seguir recibiendo rejoin y cambios de la Room.
+            PhotonNetwork.MinimalTimeScaleToDispatchInFixedUpdate = 0f;
+            Time.timeScale = 0f;
+        }
+        else
+        {
+            Time.timeScale = previousTimeScale;
+            PhotonNetwork.MinimalTimeScaleToDispatchInFixedUpdate = previousDispatchThreshold;
         }
     }
 
@@ -134,7 +241,7 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
 
         // Esperamos un momento: si nos reconectamos, Photon nos vuelve a mandar los objetos
         // que ya existian (incluido nuestro avatar) y no hay que crearlo dos veces.
-        yield return new WaitForSeconds(delay);
+        yield return new WaitForSecondsRealtime(delay);
 
         if (IsCurrentLevel && !LevelFinished && !advancingFromDebug)
         {
@@ -211,7 +318,7 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
         // Cada cliente prepara la cuenta regresiva de forma local y arranca en el momento exacto.
         if (!startTimeRequested && RoomProps.GetDouble(NetKeys.START_TIME_KEY, -1) < 0)
         {
-            double startTime = PhotonNetwork.Time + countdownSeconds;
+            double startTime = GameplayTime + countdownSeconds;
             startTimeRequested = PhotonNetwork.CurrentRoom.SetCustomProperties(new Hashtable
             {
                 { NetKeys.START_TIME_KEY, startTime }
@@ -227,27 +334,37 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
 
     void Update()
     {
+        RefreshTeamPause();
         if (!PhotonNetwork.InRoom) return;
 
         // Dato sincronizado: el momento de inicio. Calculo local: cuanto tiempo paso.
         double startTime = RoomProps.GetDouble(NetKeys.START_TIME_KEY, -1);
         double now = PhotonNetwork.Time;
+        double gameplayNow = GameplayTime;
 
-        if (centerText != null && !LevelFinished)
+        if (centerText != null && IsWaitingForTeam)
+        {
+            double pauseAt = TeamPauseAt;
+            int seconds = Mathf.CeilToInt(Mathf.Max(0f, (float)(TeamWaitDeadline(pauseAt >= 0 ? pauseAt : localPauseObservedAt) - now)));
+            centerText.text = TeamWaitExpired ? PhotonManager.IncompleteGameNotice :
+                $"Se desconectó un compañero.\nEsperando reconexión: {seconds} s";
+        }
+        else if (centerText != null && !LevelFinished)
         {
             if (startTime < 0) centerText.text = "Esperando al Master...";
-            else if (now < startTime) centerText.text = Mathf.CeilToInt((float)(startTime - now)).ToString();
-            else if (now < startTime + 1.0) centerText.text = "¡YA!";
+            else if (gameplayNow < startTime) centerText.text = Mathf.CeilToInt((float)(startTime - gameplayNow)).ToString();
+            else if (gameplayNow < startTime + 1.0) centerText.text = "¡YA!";
             else centerText.text = "";
         }
-        else if (LevelFinished && nextLevelIndex == -1)
+        else if (IsFinalVictory)
         {
             UpdateFinalVictory(now);
         }
 
         if (timerText != null)
         {
-            float elapsed = finalTime >= 0f ? finalTime : (startTime > 0 && now > startTime ? (float)(now - startTime) : 0f);
+            float elapsed = finalTime >= 0f ? finalTime :
+                (startTime > 0 && gameplayNow > startTime ? (float)(gameplayNow - startTime) : 0f);
             timerText.text = FormatTime(elapsed);
         }
 
@@ -270,7 +387,7 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
 
         // Atajo de prueba (solo Master, en el Editor o builds de desarrollo): saltear nivel.
         if ((Application.isEditor || Debug.isDebugBuild) && PhotonNetwork.IsMasterClient
-            && Input.GetKeyDown(KeyCode.F9) && !LevelFinished && !advancingFromDebug && IsCurrentLevel)
+            && Input.GetKeyDown(KeyCode.F9) && !LevelFinished && !advancingFromDebug && IsCurrentLevel && !IsWaitingForTeam)
         {
             advancingFromDebug = GoToNextLevel(levelIndex, LiveOpsManager.NextEnabledLevel(levelIndex));
         }
@@ -309,7 +426,8 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
         if (centerText != null && !LevelFinished) centerText.text = "";
 
         // Si recibimos una hora que ya paso (mucha latencia), reaparecemos ya mismo.
-        while (PhotonNetwork.Time < respawnAt) yield return null;
+        while (IsCurrentLevel && !LevelFinished && (IsWaitingForTeam || GameplayTime < respawnAt))
+            yield return null;
 
         if (!IsCurrentLevel || LevelFinished || advancingFromDebug) yield break;
 
@@ -353,7 +471,8 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
         bool isRecord = false;
         try
         {
-            isRecord = SaveSystem.RegisterLevelResult(result.LevelIndex, result.Time, result.Deaths);
+            isRecord = SaveSystem.RegisterLevelResult(RoomProps.GetString(NetKeys.MATCH_ID_KEY),
+                result.LevelIndex, result.Time, result.Deaths);
         }
         catch (System.Exception exception)
         {
@@ -437,9 +556,13 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
         // Ceder un frame garantiza que ScheduleAdvance ya guardó la referencia a esta corrutina.
         yield return null;
         while (IsCurrentLevel && PhotonNetwork.Time < advanceAt) yield return null;
+        // Si el envío falló o venció la espera del eco, reintentar mientras seamos el Master del nivel.
+        while (IsCurrentLevel && PhotonNetwork.IsMasterClient && PhotonManager.Instance != null)
+        {
+            if (!PhotonManager.Instance.IsTransitionPending) GoToNextLevel(completedLevelIndex, nextLevelIndex);
+            yield return new WaitForSecondsRealtime(2f);
+        }
         advanceRoutine = null;
-
-        if (IsCurrentLevel && PhotonNetwork.IsMasterClient) GoToNextLevel(completedLevelIndex, nextLevelIndex);
     }
 
     private bool GoToNextLevel(int completedIndex, int next)
@@ -457,6 +580,7 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
     {
         // Seamless reconnection: volvimos a la sala estando en la misma escena.
         TryApplyLevelResult();
+        RefreshTeamPause();
         if (initialized && !LevelFinished) StartCoroutine(SpawnLocalPlayer(1.0f, true));
         if (statusText != null) statusText.text = "";
     }
@@ -468,6 +592,8 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
         // Si el Master anterior se fue antes de terminar de armar el nivel, lo termina el nuevo.
         if (PhotonNetwork.IsMasterClient)
         {
+            nextTeamStateRequest = 0f;
+            RefreshTeamPause();
             startTimeRequested = false;
             TryApplyLevelResult();
             TryInitializeLevel();
@@ -477,6 +603,7 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
 
     public override void OnPlayerLeftRoom(Player otherPlayer)
     {
+        RefreshTeamPause();
         if (chat == null) return;
         if (otherPlayer.IsInactive) chat.AddSystemLine(otherPlayer.NickName + " perdio la conexion (puede volver).");
         else chat.AddSystemLine(otherPlayer.NickName + " salio de la partida.");
@@ -484,6 +611,8 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
 
     public override void OnPlayerEnteredRoom(Player newPlayer)
     {
+        nextTeamStateRequest = 0f;
+        RefreshTeamPause();
         if (chat != null) chat.AddSystemLine(newPlayer.NickName + " volvio a la partida.");
     }
 }

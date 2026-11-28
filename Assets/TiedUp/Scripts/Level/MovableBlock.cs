@@ -121,7 +121,7 @@ public class MovableBlock : MonoBehaviourPun, IPunObservable, IPunOwnershipCallb
     private void OnCollisionStay2D(Collision2D collision)
     {
         PlayerController player = collision.collider.GetComponent<PlayerController>();
-        if (player == null || !player.photonView.IsMine) return;
+        if (player == null || !player.HasLocalControl) return;
 
         lastLocalTouchTime = Time.time;
 

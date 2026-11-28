@@ -3,7 +3,7 @@ using Photon.Pun;
 using UnityEngine;
 
 // Avatar de cada jugador.
-//  - El DUEÑO (photonView.IsMine) lee el input y simula la fisica (Client Authority sobre su avatar).
+//  - El dueño activo y controlador de la vista lee input y simula su avatar.
 //  - Los demas clientes solo reciben su posicion y la INTERPOLAN (clase Red-Lag).
 //  - La soga no es un objeto de red: es un limite de distancia que cada dueño aplica
 //    sobre SU avatar usando la posicion (ya sincronizada) de sus vecinos.
@@ -53,11 +53,16 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
     public int Slot { get; private set; }
     public bool IsGrounded { get; private set; }
     public bool IsDead { get; private set; }
+    private bool HasActiveOwner => photonView.Owner != null && !photonView.Owner.IsInactive;
+    public bool ParticipatesInRope => !IsDead && HasActiveOwner;
+    public bool HasLocalControl => PhotonNetwork.InRoom && photonView.IsMine && HasActiveOwner &&
+        photonView.OwnerActorNr == PhotonNetwork.LocalPlayer.ActorNumber;
     public Collider2D Collider { get { return col; } }
     public Vector2 Position { get { return rb.position; } }
 
     private Rigidbody2D rb;
     private Collider2D col;
+    private float localGravityScale;
 
     // Input (solo dueño)
     private float horizontal;
@@ -87,14 +92,35 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
     {
         rb = GetComponent<Rigidbody2D>();
         col = GetComponent<Collider2D>();
+        localGravityScale = rb.gravityScale;
+        RefreshPhysicsAuthority(HasLocalControl);
+    }
 
-        // Importante: Si no es nuestro, apagamos la gravedad para que la fisica local
-        // no pelee contra la posicion que viene de la red.
-        if (!photonView.IsMine)
+    private void RefreshPhysicsAuthority(bool localControl)
+    {
+        // PUN permite al Master publicar una vista inactiva, pero eso no le entrega su input.
+        if (rb.isKinematic == localControl)
         {
-            rb.gravityScale = 0f;
-            rb.isKinematic = true;
+            rb.isKinematic = !localControl;
+            rb.gravityScale = localControl ? localGravityScale : 0f;
+            rb.velocity = Vector2.zero;
+            horizontal = 0f;
+            pendingBounce = 0f;
+            lastJumpPressedTime = -10f;
+            lastGroundedTime = -10f;
+            hasNetworkData = false;
+            nextFullSync = 0f;
         }
+        bool simulate = HasActiveOwner && !IsDead &&
+            (GameManager.Instance == null || !GameManager.Instance.IsFinalVictory);
+        if (rb.simulated != simulate)
+        {
+            rb.simulated = simulate;
+            if (simulate) ColorGate.RefreshAll();
+        }
+
+        if (localControl) Local = this;
+        else if (Local == this) Local = null;
     }
     private void UpdateAnimation()
     {
@@ -120,8 +146,6 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
     private void Start()
     {
         targetPosition = rb.position;
-        if (photonView.IsMine) Local = this;
-
         Slot = -1;
         RefreshIdentity();
         InvokeRepeating("RefreshIdentity", 0.5f, 0.5f);
@@ -166,7 +190,7 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
 
     void Update()
     {
-        if (!photonView.IsMine)
+        if (!HasLocalControl)
             return;
 
         bool canMove = !IsDead && !ChatUI.IsTyping && (GameManager.Instance == null || GameManager.Instance.CanMove);
@@ -197,7 +221,10 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
 
     private void FixedUpdate()
     {
-        if (!photonView.IsMine)
+        bool localControl = HasLocalControl;
+        RefreshPhysicsAuthority(localControl);
+        if (!rb.simulated) return;
+        if (!localControl)
         {
             InterpolateRemote();
             return;
@@ -259,10 +286,10 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
     // y me acerco a mi vecino. Cada cliente corrige SOLO a su propio avatar.
     private void ApplyRope(ref Vector2 velocity)
     {
+        if (!ParticipatesInRope) return;
         for (int i = 0; i < All.Count; i++)
         {
             PlayerController other = All[i];
-            if (other == this || other.IsDead) continue;
             if (!IsRopeNeighbour(other)) continue;
 
             Vector2 toMe = rb.position - other.Position;
@@ -288,30 +315,42 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
     // Dos jugadores estan atados si no hay ningun otro jugador con un slot entre los suyos.
     public bool IsRopeNeighbour(PlayerController other)
     {
-        int low = Mathf.Min(Slot, other.Slot);
-        int high = Mathf.Max(Slot, other.Slot);
-        if (low == high) return false;
+        if (other == this || !ParticipatesInRope || !other.ParticipatesInRope ||
+            gameObject.scene != other.gameObject.scene) return false;
+        bool comesBefore = CompareRopeOrder(this, other) < 0;
+        PlayerController first = comesBefore ? this : other;
+        PlayerController last = comesBefore ? other : this;
 
         for (int i = 0; i < All.Count; i++)
         {
-            int s = All[i].Slot;
-            if (s > low && s < high) return false;
+            PlayerController candidate = All[i];
+            if (candidate.ParticipatesInRope && candidate.gameObject.scene == gameObject.scene &&
+                CompareRopeOrder(first, candidate) < 0 && CompareRopeOrder(candidate, last) < 0) return false;
         }
         return true;
+    }
+
+    public static int CompareRopeOrder(PlayerController first, PlayerController second)
+    {
+        int slotOrder = first.Slot.CompareTo(second.Slot);
+        // El actor desempata si todavía no se confirmó el slot de algún jugador.
+        if (slotOrder != 0) return slotOrder;
+        int actorOrder = first.photonView.OwnerActorNr.CompareTo(second.photonView.OwnerActorNr);
+        return actorOrder != 0 ? actorOrder : first.photonView.ViewID.CompareTo(second.photonView.ViewID);
     }
 
     // ------------------------------------------------------------------ Acciones
 
     public void Bounce(float bounceVelocity)
     {
-        if (!photonView.IsMine || IsDead) return;
+        if (!HasLocalControl || IsDead) return;
         pendingBounce = bounceVelocity;
     }
 
     // Solo el dueño decide que murio (el es quien simula su avatar) y le avisa al Master.
     public void Die()
     {
-        if (!photonView.IsMine || IsDead) return;
+        if (!HasLocalControl || IsDead) return;
         if (GameManager.Instance != null && GameManager.Instance.LevelFinished) return;
 
         SetDead(true);
@@ -324,14 +363,16 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
     // Conciliacion: el Master decide CUANDO reaparece el equipo y cada dueño vuelve a su punto.
     public void Respawn(Vector2 position)
     {
-        if (!photonView.IsMine) return;
+        if (!HasLocalControl) return;
 
-        rb.simulated = true;
+        SetDead(false);
         rb.position = position;
         transform.position = position;
         rb.velocity = Vector2.zero;
+        horizontal = 0f;
+        lastJumpPressedTime = -10f;
+        lastGroundedTime = -10f;
         pendingBounce = 0f;
-        SetDead(false);
     }
 
     private void SetDead(bool dead)
@@ -341,13 +382,13 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
 
         if (body != null) body.enabled = !dead;
         if (nameLabel != null) nameLabel.gameObject.SetActive(!dead);
-        if (!photonView.IsMine) col.enabled = !dead;
+        RefreshPhysicsAuthority(HasLocalControl);
     }
 
     private void OnTriggerEnter2D(Collider2D other)
     {
         // Cada cliente solo detecta los peligros para SU avatar.
-        if (!photonView.IsMine) return;
+        if (!HasLocalControl) return;
         if (other.GetComponent<Hazard>() != null) Die();
     }
 
@@ -434,7 +475,7 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
             if (body != null) body.flipX = !facingRight;
             SetDead((flags & FLAG_DEAD) != 0);
 
-            if (!hasNetworkData)
+            if (!hasNetworkData && rb.simulated)
             {
                 hasNetworkData = true;
                 rb.position = targetPosition;

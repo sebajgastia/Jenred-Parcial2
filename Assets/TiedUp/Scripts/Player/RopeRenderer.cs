@@ -21,9 +21,10 @@ public class RopeRenderer : MonoBehaviour
         sorted.Clear();
         for (int i = 0; i < PlayerController.All.Count; i++)
         {
-            if (!PlayerController.All[i].IsDead) sorted.Add(PlayerController.All[i]);
+            PlayerController player = PlayerController.All[i];
+            if (player.ParticipatesInRope && player.gameObject.scene == gameObject.scene) sorted.Add(player);
         }
-        sorted.Sort((a, b) => a.Slot.CompareTo(b.Slot));
+        sorted.Sort(PlayerController.CompareRopeOrder);
 
         int needed = Mathf.Max(0, sorted.Count - 1);
         while (lines.Count < needed) lines.Add(CreateLine());

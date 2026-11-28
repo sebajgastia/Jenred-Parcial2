@@ -12,6 +12,7 @@ public class KeyPickup : MonoBehaviour
     public bool Collected { get; private set; }
 
     private float baseY;
+    private float nextReportTime;
 
     void Start()
     {
@@ -29,10 +30,26 @@ public class KeyPickup : MonoBehaviour
 
     private void OnTriggerEnter2D(Collider2D other)
     {
-        if (Collected) return;
+        TryReportPickup(other);
+    }
+
+    private void OnTriggerStay2D(Collider2D other)
+    {
+        // Un contacto que empezó justo antes de la pausa se puede volver a reportar al reanudar.
+        TryReportPickup(other);
+    }
+
+    private void TryReportPickup(Collider2D other)
+    {
+        if (Collected || Time.time < nextReportTime || GameManager.Instance == null ||
+            !GameManager.Instance.CanMove) return;
         PlayerController player = other.GetComponent<PlayerController>();
-        if (player == null || !player.photonView.IsMine) return;
-        if (LevelNetwork.Instance != null) LevelNetwork.Instance.ReportKey(id);
+        if (player == null || !player.HasLocalControl) return;
+        if (LevelNetwork.Instance != null)
+        {
+            nextReportTime = Time.time + 0.3f;
+            LevelNetwork.Instance.ReportKey(id);
+        }
     }
 
     public void SetCollected(bool collected)

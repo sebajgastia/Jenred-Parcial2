@@ -7,6 +7,12 @@ using Hashtable = ExitGames.Client.Photon.Hashtable;
 // persistir a un cambio de Master Client" (clase MasterClient-Ownership-Disconnect).
 public static class RoomProps
 {
+    public static string GetString(string key)
+    {
+        Room room = PhotonNetwork.CurrentRoom;
+        return room != null && room.CustomProperties.TryGetValue(key, out object value) ? value as string : null;
+    }
+
     public static int GetInt(string key, int defaultValue)
     {
         if (PhotonNetwork.CurrentRoom == null) return defaultValue;
