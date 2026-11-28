@@ -1,6 +1,8 @@
 using Photon.Pun;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.Localization;
+using UnityEngine.Localization.Settings;
 
 // Datos de red en pantalla (clase Red-Lag):
 //  - PhotonNetwork.GetPing() = RTT en milisegundos.
@@ -13,6 +15,10 @@ public class NetworkStatsUI : MonoBehaviour
     public Behaviour lagSimulationGui;
 
     private float nextRefresh;
+
+    private void OnEnable() => LocalizationSettings.SelectedLocaleChanged += RefreshLanguage;
+    private void OnDisable() => LocalizationSettings.SelectedLocaleChanged -= RefreshLanguage;
+    private void RefreshLanguage(Locale locale) => RefreshStats();
 
     void Start()
     {
@@ -27,18 +33,25 @@ public class NetworkStatsUI : MonoBehaviour
         }
 
         if (text == null || Time.unscaledTime < nextRefresh) return;
+        RefreshStats();
+    }
+
+    private void RefreshStats()
+    {
+        if (text == null) return;
         nextRefresh = Time.unscaledTime + 0.5f;
 
         if (!PhotonNetwork.InRoom)
         {
-            text.text = "Sin conexion a la sala";
+            text.text = LocalizedUi.Text("Network", "stats.not_in_room");
             return;
         }
 
         string master = PhotonNetwork.MasterClient != null ? PhotonNetwork.MasterClient.NickName : "?";
-        text.text = "Ping (RTT): " + PhotonNetwork.GetPing() + " ms\n" +
-                    "Latencia ultimo paquete: " + PlayerController.LastPacketLatencyMs.ToString("0") + " ms\n" +
-                    "Master: " + master + (PhotonNetwork.IsMasterClient ? " (vos)" : "") + "\n" +
-                    "F3: simulador de lag";
+        text.text = LocalizedUi.Text("Network", "stats.rtt", "milliseconds", PhotonNetwork.GetPing()) + "\n" +
+                    LocalizedUi.Text("Network", "stats.packet_latency", "milliseconds", Mathf.RoundToInt((float)PlayerController.LastPacketLatencyMs)) + "\n" +
+                    LocalizedUi.Text("Network", "stats.master", "nickname", master) +
+                    (PhotonNetwork.IsMasterClient ? " " + LocalizedUi.Text("Lobby", "players.local") : "") + "\n" +
+                    LocalizedUi.Text("Network", "stats.simulator_hint");
     }
 }

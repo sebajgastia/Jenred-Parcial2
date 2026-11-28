@@ -7,7 +7,7 @@ using UnityEngine;
 [Serializable]
 public class CheckpointPlayer
 {
-    public string PlayerId;
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string PlayerId;
     public string Nickname;
 }
 
@@ -44,39 +44,99 @@ public class MatchCheckpoint
             CompletedLevelsMask < 0 || CompletedLevelsMask >= (1 << NetKeys.LEVEL_SCENES.Length) ||
             TotalDeaths < 0 || double.IsNaN(TotalTime) || double.IsInfinity(TotalTime) || TotalTime < 0) return false;
 
-        var ids = new HashSet<string>();
         foreach (CheckpointPlayer player in Players)
         {
-            if (player == null || !Guid.TryParseExact(player.PlayerId, "N", out _) ||
-                string.IsNullOrWhiteSpace(player.Nickname) || !ids.Add(player.PlayerId)) return false;
+            if (player == null || string.IsNullOrWhiteSpace(player.Nickname)) return false;
         }
 
         return Finished ? PendingLevel == -1 && CompletedLevelsMask != 0 :
             PendingLevel >= 0 && PendingLevel < NetKeys.LEVEL_SCENES.Length &&
             (CompletedLevelsMask >> PendingLevel) == 0;
     }
+
+    public bool TryGetNicknameKeys(out HashSet<string> names)
+    {
+        names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (CheckpointPlayer player in Players)
+        {
+            string name = SaveSystem.SaveNicknameKey(player.Nickname);
+            if (name.Length == 0 || !names.Add(name)) return false;
+        }
+        return true;
+    }
 }
 
 public static class CheckpointStore
 {
-    private static string SavePath => Path.Combine(SaveSystem.StoragePath, "tiedup_checkpoint.dat");
+    private static string CheckpointFolder => Path.Combine(SaveSystem.StoragePath, "checkpoints");
 
-    public static bool TryLoad(out MatchCheckpoint checkpoint, out string error)
+    public static void ImportLegacy(string sourceFolder, string targetFolder)
     {
-        checkpoint = null;
-        error = null;
+        ImportCheckpoint(Path.Combine(sourceFolder, "tiedup_checkpoint.dat"), targetFolder);
         try
         {
-            checkpoint = JsonDataHandler.CargarJSON<MatchCheckpoint>(SavePath);
-            if (checkpoint == null ? File.Exists(SavePath) : !checkpoint.IsValid())
-                throw new InvalidDataException("El contenido del checkpoint no es válido.");
-            return true;
+            string sourceCheckpoints = Path.Combine(sourceFolder, "checkpoints");
+            if (!Directory.Exists(sourceCheckpoints)) return;
+            foreach (string file in Directory.GetFiles(sourceCheckpoints, "*.dat"))
+                ImportCheckpoint(file, targetFolder);
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning("No se pudieron enumerar los checkpoints anteriores: " + exception.Message);
+        }
+    }
+
+    private static void ImportCheckpoint(string sourceFile, string targetFolder)
+    {
+        try
+        {
+            var checkpoint = JsonDataHandler.CargarJSON<MatchCheckpoint>(sourceFile);
+            if (checkpoint == null || !checkpoint.IsValid()) return;
+            string target = Path.Combine(targetFolder, "checkpoints", checkpoint.MatchId + ".dat");
+            if (!File.Exists(target)) JsonDataHandler.GuardarJSON(target, checkpoint);
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning("Se conservó el checkpoint anterior: " + exception.Message);
+        }
+    }
+
+    public static List<MatchCheckpoint> LoadAvailable(out bool unreadable)
+    {
+        var checkpoints = new List<MatchCheckpoint>();
+        unreadable = false;
+        try
+        {
+            if (!Directory.Exists(CheckpointFolder)) return checkpoints;
+            var files = new List<string>(Directory.GetFiles(CheckpointFolder, "*.dat"));
+            files.Sort((a, b) => File.GetLastWriteTimeUtc(b).CompareTo(File.GetLastWriteTimeUtc(a)));
+            foreach (string file in files)
+            {
+                if (TryLoad(Path.GetFileNameWithoutExtension(file), out MatchCheckpoint checkpoint))
+                    checkpoints.Add(checkpoint);
+                else unreadable = true;
+            }
+        }
+        catch (Exception exception)
+        {
+            unreadable = true;
+            Debug.LogWarning("No se pudieron listar los guardados: " + exception.Message);
+        }
+        return checkpoints;
+    }
+
+    public static bool TryLoad(string matchId, out MatchCheckpoint checkpoint)
+    {
+        checkpoint = null;
+        if (!Guid.TryParseExact(matchId, "N", out _)) return false;
+        try
+        {
+            checkpoint = JsonDataHandler.CargarJSON<MatchCheckpoint>(Path.Combine(CheckpointFolder, matchId + ".dat"));
+            return checkpoint != null && checkpoint.MatchId == matchId && checkpoint.IsValid();
         }
         catch (Exception exception)
         {
             Debug.LogWarning("No se pudo leer el checkpoint: " + exception.Message);
-            checkpoint = null;
-            error = "No se pudo leer el guardado. Revisá el archivo o su respaldo .bak.";
             return false;
         }
     }
@@ -86,7 +146,7 @@ public static class CheckpointStore
         if (!checkpoint.IsValid()) return false;
         try
         {
-            JsonDataHandler.GuardarJSON(SavePath, checkpoint);
+            JsonDataHandler.GuardarJSON(Path.Combine(CheckpointFolder, checkpoint.MatchId + ".dat"), checkpoint);
             return true;
         }
         catch (Exception exception)

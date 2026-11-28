@@ -5,6 +5,8 @@ using Photon.Pun;
 using Photon.Realtime;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.Localization;
+using UnityEngine.Localization.Settings;
 
 // Chat de texto hecho con RaiseEvent (clase RPCs).
 // Uso RaiseEvent y no RPC porque el chat no pertenece a ningun objeto de red:
@@ -24,6 +26,7 @@ public class ChatUI : MonoBehaviour, IOnEventCallback
     {
         public double Time;
         public string Text;
+        public string SystemKey;
     }
 
     private readonly List<ChatLine> lines = new List<ChatLine>();
@@ -32,11 +35,13 @@ public class ChatUI : MonoBehaviour, IOnEventCallback
     private void OnEnable()
     {
         PhotonNetwork.AddCallbackTarget(this);
+        LocalizationSettings.SelectedLocaleChanged += RefreshLanguage;
     }
 
     private void OnDisable()
     {
         PhotonNetwork.RemoveCallbackTarget(this);
+        LocalizationSettings.SelectedLocaleChanged -= RefreshLanguage;
         IsTyping = false;
     }
 
@@ -112,14 +117,16 @@ public class ChatUI : MonoBehaviour, IOnEventCallback
         }
     }
 
-    public void AddSystemLine(string text)
+    public void AddSystemLine(string key, string nickname)
     {
-        AddLine(PhotonNetwork.Time, "<color=#cccc66>" + text + "</color>");
+        AddLine(PhotonNetwork.Time, nickname, key);
     }
 
-    private void AddLine(double time, string text)
+    private void RefreshLanguage(Locale locale) => Refresh();
+
+    private void AddLine(double time, string text, string systemKey = null)
     {
-        ChatLine newLine = new ChatLine { Time = time, Text = text };
+        ChatLine newLine = new ChatLine { Time = time, Text = text, SystemKey = systemKey };
 
         // Insertamos en orden segun el timestamp de envio (no segun el orden de llegada).
         int index = lines.Count;
@@ -136,7 +143,9 @@ public class ChatUI : MonoBehaviour, IOnEventCallback
         string all = "";
         for (int i = 0; i < lines.Count; i++)
         {
-            all += lines[i].Text;
+            ChatLine line = lines[i];
+            all += line.SystemKey == null ? line.Text :
+                "<color=#cccc66>" + LocalizedUi.Text("Network", line.SystemKey, "nickname", line.Text) + "</color>";
             if (i < lines.Count - 1) all += "\n";
         }
         logText.text = all;

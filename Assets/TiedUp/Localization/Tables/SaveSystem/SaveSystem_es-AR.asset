@@ -1,0 +1,101 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e9620f8c34305754d8cc9a7e49e852d9, type: 3}
+  m_Name: SaveSystem_es-AR
+  m_EditorClassIdentifier: 
+  m_LocaleId:
+    m_Code: es-AR
+  m_SharedData: {fileID: 11400000, guid: 481cb3c8e9623ec45ac292d9e53eeb41, type: 2}
+  m_Metadata:
+    m_Items:
+    - rid: 5964110158594310218
+  m_TableData:
+  - m_Id: 325988352
+    m_Localized: Nueva partida
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376960
+    m_Localized: Continuar partida
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376961
+    m_Localized: Otro guardado
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376962
+    m_Localized: No hay una partida guardada.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376963
+    m_Localized: Este perfil no tiene una partida pendiente.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376964
+    m_Localized: Partida guardada finalizada
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376965
+    m_Localized: Continuar desde el nivel {level}
+    m_Metadata:
+      m_Items:
+      - rid: 5964110158594310218
+  - m_Id: 334376966
+    m_Localized: Guardado {index} de {total}
+    m_Metadata:
+      m_Items:
+      - rid: 5964110158594310218
+  - m_Id: 334376967
+    m_Localized: 'Equipo: {team}'
+    m_Metadata:
+      m_Items:
+      - rid: 5964110158594310218
+  - m_Id: 334376968
+    m_Localized: Se requiere el equipo original completo y activo.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376969
+    m_Localized: "El nivel guardado est\xE1 deshabilitado. Se conserva el checkpoint."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376970
+    m_Localized: El guardado contiene apodos repetidos.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376971
+    m_Localized: No se pudo leer la partida guardada.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376972
+    m_Localized: No se pudo preparar el equipo para guardar la partida.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376973
+    m_Localized: "No se pudo continuar la partida. Volv\xE9 a intentar."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376974
+    m_Localized: "No se pudo guardar el checkpoint. Se conserva el \xFAltimo guardado
+      v\xE1lido."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376975
+    m_Localized: "No se pudo guardar este perfil. Revis\xE1 los archivos de guardado
+      anteriores."
+    m_Metadata:
+      m_Items: []
+  references:
+    version: 2
+    RefIds:
+    - rid: 5964110158594310218
+      type: {class: SmartFormatTag, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_Entries: 0530ee13000000000630ee13000000000730ee1300000000

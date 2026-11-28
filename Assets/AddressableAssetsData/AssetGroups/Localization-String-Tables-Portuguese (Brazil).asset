@@ -1,0 +1,67 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bbb281ee3bf0b054c82ac2347e9e782c, type: 3}
+  m_Name: Localization-String-Tables-Portuguese (Brazil)
+  m_EditorClassIdentifier: 
+  m_GroupName: Localization-String-Tables-Portuguese (Brazil)
+  m_Data:
+    m_SerializedData: []
+  m_GUID: 29928c231eb27644182d4b2c390b7773
+  m_SerializeEntries:
+  - m_GUID: ac84b25dc34e2494a8152434fed98199
+    m_Address: Menu_pt-BR
+    m_ReadOnly: 1
+    m_SerializedLabels:
+    - Locale-pt-BR
+    - Preload
+  - m_GUID: 91979121fd9f6ca4889355b4343f2bfa
+    m_Address: Lobby_pt-BR
+    m_ReadOnly: 1
+    m_SerializedLabels:
+    - Locale-pt-BR
+    - Preload
+  - m_GUID: 4a4bd6afaae375d4bad041fa33afab4f
+    m_Address: Gameplay_pt-BR
+    m_ReadOnly: 1
+    m_SerializedLabels:
+    - Locale-pt-BR
+    - Preload
+  - m_GUID: 51dd5be60a891c647b3ee7a85f7406dc
+    m_Address: Network_pt-BR
+    m_ReadOnly: 1
+    m_SerializedLabels:
+    - Locale-pt-BR
+    - Preload
+  - m_GUID: 70149ef2460e9424dbd46eeab76e241e
+    m_Address: SaveSystem_pt-BR
+    m_ReadOnly: 1
+    m_SerializedLabels:
+    - Locale-pt-BR
+    - Preload
+  - m_GUID: cb51cc6e24709cf43ad33a2718a4b146
+    m_Address: Results_pt-BR
+    m_ReadOnly: 1
+    m_SerializedLabels:
+    - Locale-pt-BR
+    - Preload
+  - m_GUID: 7cd0495a50b2b0e49944681362f635d4
+    m_Address: Common_pt-BR
+    m_ReadOnly: 1
+    m_SerializedLabels:
+    - Locale-pt-BR
+    - Preload
+  m_ReadOnly: 1
+  m_Settings: {fileID: 11400000, guid: e791ab0fa9e353d4994dd73bd135b76c, type: 2}
+  m_SchemaSet:
+    m_Schemas:
+    - {fileID: 11400000, guid: 55ce2070ab178404f9610d95c6c48bda, type: 2}
+    - {fileID: 11400000, guid: 35aa9f6a6e36e1f41bab4302b0775c37, type: 2}

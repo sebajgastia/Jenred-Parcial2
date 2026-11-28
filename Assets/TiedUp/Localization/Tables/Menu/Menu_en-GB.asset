@@ -1,0 +1,65 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e9620f8c34305754d8cc9a7e49e852d9, type: 3}
+  m_Name: Menu_en-GB
+  m_EditorClassIdentifier: 
+  m_LocaleId:
+    m_Code: en-GB
+  m_SharedData: {fileID: 11400000, guid: cb124117618033446be7681e02a9fba6, type: 2}
+  m_Metadata:
+    m_Items:
+    - rid: 5964110158594310202
+  m_TableData:
+  - m_Id: 1533947904
+    m_Localized: A co-op platformer with a rope tying you together
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1554919424
+    m_Localized: Language
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1554919425
+    m_Localized: Your nickname
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1554919426
+    m_Localized: "Enter your nickname\u2026"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1554919427
+    m_Localized: "Random nickname (Pok\xE9API)"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1554919428
+    m_Localized: "Getting a nickname from Pok\xE9API\u2026"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1554919429
+    m_Localized: "Pok\xE9API didn\u2019t respond. Enter a nickname manually."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1554919430
+    m_Localized: 'Selected avatar:'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1554919431
+    m_Localized: 'Active profile: {nickname}'
+    m_Metadata:
+      m_Items:
+      - rid: 5964110158594310202
+  references:
+    version: 2
+    RefIds:
+    - rid: 5964110158594310202
+      type: {class: SmartFormatTag, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_Entries: 0730ae5c00000000

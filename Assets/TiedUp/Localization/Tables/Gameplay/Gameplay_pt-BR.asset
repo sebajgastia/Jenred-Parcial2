@@ -1,0 +1,104 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e9620f8c34305754d8cc9a7e49e852d9, type: 3}
+  m_Name: Gameplay_pt-BR
+  m_EditorClassIdentifier: 
+  m_LocaleId:
+    m_Code: pt-BR
+  m_SharedData: {fileID: 11400000, guid: 33e742a80cf51f74c870d8c015013e36, type: 2}
+  m_Metadata:
+    m_Items:
+    - rid: 5964110158594310209
+  m_TableData:
+  - m_Id: 309211136
+    m_Localized: "A / D ou setas: mover \xB7 Espa\xE7o / W: pular\nEnter: chat \xB7
+      F3: simulador de lag \xB7 Esc: sair"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599744
+    m_Localized: "Pressione Enter para conversar\u2026"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599745
+    m_Localized: "Aguardando o Master Client\u2026"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599746
+    m_Localized: "J\xC1!"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599747
+    m_Localized: "Um colega perdeu a conex\xE3o.\nAguardando a reconex\xE3o: {seconds}
+      s"
+    m_Metadata:
+      m_Items:
+      - rid: 5964110158594310209
+  - m_Id: 317599748
+    m_Localized: "A partida n\xE3o pode continuar: faltam jogadores."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599749
+    m_Localized: 'Chaves: {collected}/{total}'
+    m_Metadata:
+      m_Items:
+      - rid: 5964110158594310209
+  - m_Id: 317599750
+    m_Localized: "SA\xCDDA"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599751
+    m_Localized: "Po\xE7o sem fundo\nPulem!"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599752
+    m_Localized: "Apertem os dois bot\xF5es\nAO MESMO TEMPO"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599753
+    m_Localized: "Esta porta fica aberta enquanto\nalgu\xE9m pisa no bot\xE3o."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599754
+    m_Localized: "Voc\xEAs est\xE3o presos pela corda.\nN\xE3o se afastem al\xE9m
+      do alcance dela."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599755
+    m_Localized: 'Estas plataformas caem.
+
+      Atravessem juntos e depressa!'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599756
+    m_Localized: "Voc\xEAs precisam da chave para abrir a sa\xEDda."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599757
+    m_Localized: "ZONA VERMELHA: s\xF3 passa o jogador vermelho.\nSegure-o com a
+      corda enquanto\nele fica pendurado para pegar a chave."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599758
+    m_Localized: "Empurrem o bloco at\xE9 o degrau\ne usem-no para subir."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599759
+    m_Localized: Trampolim
+    m_Metadata:
+      m_Items: []
+  references:
+    version: 2
+    RefIds:
+    - rid: 5964110158594310209
+      type: {class: SmartFormatTag, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_Entries: 0330ee12000000000530ee1200000000

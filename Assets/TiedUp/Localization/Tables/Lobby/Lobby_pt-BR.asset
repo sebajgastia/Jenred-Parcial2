@@ -1,0 +1,121 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e9620f8c34305754d8cc9a7e49e852d9, type: 3}
+  m_Name: Lobby_pt-BR
+  m_EditorClassIdentifier: 
+  m_LocaleId:
+    m_Code: pt-BR
+  m_SharedData: {fileID: 11400000, guid: 45d25665f1081cb46b4eee7ad7030279, type: 2}
+  m_Metadata:
+    m_Items:
+    - rid: 5964110158594310204
+  m_TableData:
+  - m_Id: 309211136
+    m_Localized: "Salas dispon\xEDveis (clique para entrar)"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599744
+    m_Localized: Nome da sala
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599745
+    m_Localized: Criar sala
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599746
+    m_Localized: "Partida r\xE1pida"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599747
+    m_Localized: Sair da sala
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599748
+    m_Localized: 'Sala: {roomName}'
+    m_Metadata:
+      m_Items:
+      - rid: 5964110158594310204
+  - m_Id: 317599749
+    m_Localized: Sala
+    m_Metadata:
+      m_Items: []
+  - m_Id: 321794048
+    m_Localized: Minha sala
+    m_Metadata:
+      m_Items: []
+  - m_Id: 321794049
+    m_Localized: '{roomName} ({players}/{capacity})'
+    m_Metadata:
+      m_Items:
+      - rid: 5964110158594310204
+  - m_Id: 321794050
+    m_Localized: Jogadores
+    m_Metadata:
+      m_Items: []
+  - m_Id: 321794051
+    m_Localized: '[Master Client]'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 321794052
+    m_Localized: "(voc\xEA)"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 321794053
+    m_Localized: (desconectado)
+    m_Metadata:
+      m_Items: []
+  - m_Id: 321794054
+    m_Localized: Chat (Enter para enviar)
+    m_Metadata:
+      m_Items: []
+  - m_Id: 321794055
+    m_Localized: "Digite uma mensagem\u2026"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 321794056
+    m_Localized: Iniciar partida
+    m_Metadata:
+      m_Items: []
+  - m_Id: 321794057
+    m_Localized: "Disponibilidade dos n\xEDveis"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 321794058
+    m_Localized: 'Fase {level}: ativada'
+    m_Metadata:
+      m_Items:
+      - rid: 5964110158594310204
+  - m_Id: 321794059
+    m_Localized: 'Fase {level}: desativada'
+    m_Metadata:
+      m_Items:
+      - rid: 5964110158594310204
+  - m_Id: 321794060
+    m_Localized: 'Master Client: F5 / F6 para ativar ou desativar fases'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 321794061
+    m_Localized: "N\xE3o h\xE1 fases ativadas."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 7005811912704
+    m_Localized: Sala de {nickname}
+    m_Metadata:
+      m_Items:
+      - rid: 5964110158594310204
+  references:
+    version: 2
+    RefIds:
+    - rid: 5964110158594310204
+      type: {class: SmartFormatTag, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_Entries: 0430ee120000000001302e13000000000a302e13000000000b302e13000000000030ee2a5f060000
