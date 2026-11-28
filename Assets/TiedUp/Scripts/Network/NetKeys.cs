@@ -30,7 +30,6 @@ public static class NetKeys
 
     // ---------- Custom Player Properties ----------
     public const string SLOT_KEY = "slot";          // int: lugar/color del jugador (lo asigna el Master)
-    public const string PROFILE_ID_KEY = "profileId";
 
     // ---------- Codigos de RaiseEvent (byte, unicos, menores a 200) ----------
     public const byte ChatMessageEventCode = 1;

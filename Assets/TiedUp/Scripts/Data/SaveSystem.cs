@@ -88,26 +88,28 @@ public static class SaveSystem
     private static PlayerSaveData data;
     private static bool profileUnreadable;
     private static bool recoveredFromBackup;
-    private static readonly string profileName = ReadProfileName();
+    private static string nicknameKey;
+    private static string profilePath;
+    private static string LastNicknameKey => Application.isEditor ? "TiedUp.LastNickname.Editor" : "TiedUp.LastNickname.Player";
     public static bool HasPersistentIdentity { get; private set; }
 
-    public static string StoragePath => profileName == null
-        ? Application.persistentDataPath
-        : Path.Combine(Application.persistentDataPath, "profiles", profileName);
-    public static string AvatarPreferenceKey => profileName == null
-        ? NetKeys.AVATAR_PREF_KEY
-        : NetKeys.AVATAR_PREF_KEY + "." + profileName;
+    public static string StoragePath
+    {
+        get { if (data == null) Load(); return profilePath; }
+    }
+    public static string AvatarPreferenceKey => NetKeys.AVATAR_PREF_KEY + "." + Path.GetFileName(StoragePath);
     private static string RutaArchivo => Path.Combine(StoragePath, "tiedup_save.dat");
 
-    private static string ReadProfileName()
+    public static string SaveNicknameKey(string nickname) => (nickname ?? "").Trim();
+
+    private static string NicknameDirectory(string key)
     {
-        string[] args = System.Environment.GetCommandLineArgs();
-        int index = System.Array.IndexOf(args, "-tiedup-profile");
-        if (index < 0) return null;
-        if (index + 1 < args.Length && System.Text.RegularExpressions.Regex.IsMatch(args[index + 1], @"\A[a-zA-Z0-9_-]{1,32}\z"))
-            return args[index + 1].ToLowerInvariant();
-        Debug.LogWarning("Perfil de prueba inválido. Se usa el perfil aislado 'test'.");
-        return "test";
+        // El apodo es texto libre. El hash solo genera un nombre de carpeta estable y seguro.
+        using (var sha = System.Security.Cryptography.SHA256.Create())
+        {
+            byte[] bytes = sha.ComputeHash(Encoding.UTF8.GetBytes(key));
+            return System.BitConverter.ToString(bytes).Replace("-", "").ToLowerInvariant();
+        }
     }
 
     public static PlayerSaveData Data
@@ -121,19 +123,47 @@ public static class SaveSystem
 
     public static void Load()
     {
+        string nickname = PlayerPrefs.GetString(LastNicknameKey, "").Trim();
+        if (nickname.Length == 0)
+        {
+            var legacy = ReadLegacyProfile(Application.persistentDataPath);
+            nickname = legacy != null && !string.IsNullOrWhiteSpace(legacy.Nickname)
+                ? legacy.Nickname : "Jugador" + Random.Range(100, 999);
+        }
+        LoadNickname(nickname);
+    }
+
+    public static bool SelectNickname(string nickname)
+    {
+        nickname = (nickname ?? "").Trim();
+        if (nickname.Length == 0) return false;
+        if (data == null || nicknameKey != SaveNicknameKey(nickname)) LoadNickname(nickname);
+        data.Nickname = nickname;
+        PlayerPrefs.SetString(LastNicknameKey, nickname);
+        PlayerPrefs.Save();
+        return Save();
+    }
+
+    private static void LoadNickname(string nickname)
+    {
+        nickname = nickname.Trim();
+        nicknameKey = SaveNicknameKey(nickname);
+        // Se usa el apodo con sus mayúsculas originales como entrada del hash.
+        profilePath = Path.Combine(Application.persistentDataPath, "nicknames-v2", NicknameDirectory(nicknameKey));
         data = null;
         profileUnreadable = false;
         recoveredFromBackup = false;
+        string path = Path.Combine(profilePath, "tiedup_save.dat");
         try
         {
-            data = JsonDataHandler.CargarJSON<PlayerSaveData>(RutaArchivo);
+            data = JsonDataHandler.CargarJSON<PlayerSaveData>(path);
         }
         catch (System.Exception exception)
         {
             Debug.LogWarning("No se pudo leer el perfil: " + exception.Message);
             try
             {
-                data = JsonDataHandler.CargarJSON<PlayerSaveData>(RutaArchivo + ".bak");
+                data = JsonDataHandler.CargarJSON<PlayerSaveData>(path + ".bak");
                 recoveredFromBackup = data != null;
             }
             catch (System.Exception backupException)
@@ -142,17 +172,77 @@ public static class SaveSystem
             }
             profileUnreadable = data == null;
         }
+        bool needsWrite = data == null;
+        if (needsWrite && !profileUnreadable) ImportLegacyProfile();
         if (data == null) data = new PlayerSaveData();
         if (data.BestTimes == null) data.BestTimes = new List<float>();
         if (data.AppliedResults == null) data.AppliedResults = new List<string>();
         // Las versiones anteriores guardaban el índice máximo + 1. Las marcas identifican los niveles reales.
         data.LevelsCompleted = data.BestTimes.FindAll(time => time > 0f).Count;
-        if (string.IsNullOrEmpty(data.Nickname)) data.Nickname = "Jugador" + Random.Range(100, 999);
-        HasPersistentIdentity = System.Guid.TryParseExact(data.PlayerId, "N", out _);
-        if (!HasPersistentIdentity)
+        data.Nickname = nickname;
+        if (!profileUnreadable && !System.Guid.TryParseExact(data.PlayerId, "N", out _))
         {
             data.PlayerId = System.Guid.NewGuid().ToString("N");
-            Save();
+            needsWrite = true;
+        }
+        HasPersistentIdentity = !profileUnreadable && !needsWrite;
+        if (needsWrite && !profileUnreadable) Save();
+    }
+
+    private static PlayerSaveData ReadLegacyProfile(string folder)
+    {
+        try
+        {
+            return JsonDataHandler.CargarJSON<PlayerSaveData>(Path.Combine(folder, "tiedup_save.dat"));
+        }
+        catch (System.Exception exception)
+        {
+            Debug.LogWarning("Se conservó un perfil anterior ilegible: " + exception.Message);
+            return null;
+        }
+    }
+
+    private static void ImportLegacyProfile()
+    {
+        // El directorio anterior agrupaba variantes. Solo su apodo guardado puede reclamarlo.
+        string previousKey = nicknameKey.ToUpperInvariant();
+        string previousFolder = Path.Combine(Application.persistentDataPath, "nicknames", NicknameDirectory(previousKey));
+        PlayerSaveData previous = ReadLegacyProfile(previousFolder);
+        if (previous != null && SaveNicknameKey(previous.Nickname) == nicknameKey)
+        {
+            data = previous;
+            CheckpointStore.ImportLegacy(previousFolder, profilePath);
+            string previousAvatarKey = NetKeys.AVATAR_PREF_KEY + "." + Path.GetFileName(previousFolder);
+            if (!PlayerPrefs.HasKey(AvatarPreferenceKey) && PlayerPrefs.HasKey(previousAvatarKey))
+                PlayerPrefs.SetString(AvatarPreferenceKey, PlayerPrefs.GetString(previousAvatarKey));
+            return;
+        }
+
+        var sources = new List<string> { Application.persistentDataPath };
+        string testProfiles = Path.Combine(Application.persistentDataPath, "profiles");
+        try
+        {
+            if (Directory.Exists(testProfiles)) sources.AddRange(Directory.GetDirectories(testProfiles));
+        }
+        catch (IOException exception)
+        {
+            Debug.LogWarning("No se pudieron enumerar los perfiles anteriores: " + exception.Message);
+        }
+        int matches = 0;
+        foreach (string source in sources)
+        {
+            PlayerSaveData legacy = ReadLegacyProfile(source);
+            if (legacy == null || SaveNicknameKey(legacy.Nickname) != nicknameKey) continue;
+            matches++;
+            if (matches == 1) data = legacy;
+            CheckpointStore.ImportLegacy(source, profilePath);
+        }
+        if (matches > 1)
+        {
+            // No se fusionan récords de perfiles distintos con el mismo nombre.
+            profileUnreadable = true;
+            data = null;
+            Debug.LogWarning("Hay varios perfiles anteriores con este apodo. Conservá los originales y elegí cuál recuperar.");
         }
     }
 

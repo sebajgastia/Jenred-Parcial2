@@ -42,7 +42,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
 
     private int rejoinAttempts;
     private bool leavingOnPurpose;
-    private bool showIncompleteGameNotice;
+    private string roomExitNotice;
     public const string IncompleteGameNotice = "No se puede continuar la partida: faltan jugadores.";
     private int? pendingLevelIndex;
     private MatchCheckpoint pendingInitialCheckpoint;
@@ -76,8 +76,11 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         if (!PhotonNetwork.IsConnected)
         {
             SetStatus("Conectando al servidor...");
-            // Separa clientes que no conocen la pausa compartida y su reloj de gameplay.
-            PhotonNetwork.GameVersion = "4";
+            // Cada proceso tiene su identidad de conexión, independiente del apodo y del archivo.
+            // PUN conserva esta identidad durante el rejoin de la sesión.
+            if (PhotonNetwork.AuthValues == null)
+                PhotonNetwork.AuthValues = new AuthenticationValues(Guid.NewGuid().ToString("N"));
+            PhotonNetwork.GameVersion = "6";
             PhotonNetwork.ConnectUsingSettings();
         }
     }
@@ -97,8 +100,8 @@ public class PhotonManager : MonoBehaviourPunCallbacks
     public override void OnJoinedLobby()
     {
         cachedRoomList.Clear();
-        SetStatus(showIncompleteGameNotice ? IncompleteGameNotice : "En el lobby. Crea una sala o unite a una.");
-        showIncompleteGameNotice = false;
+        SetStatus(roomExitNotice ?? "En el lobby. Crea una sala o unite a una.");
+        roomExitNotice = null;
         if (OnLobbyReady != null) OnLobbyReady();
     }
 
@@ -175,7 +178,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
     public void LeaveIncompleteGame()
     {
         if (!TryLeaveRoom()) return;
-        showIncompleteGameNotice = true;
+        roomExitNotice = IncompleteGameNotice;
         SetStatus(IncompleteGameNotice);
     }
 
@@ -189,10 +192,12 @@ public class PhotonManager : MonoBehaviourPunCallbacks
 
     public void SetNickname(string nickname)
     {
-        if (string.IsNullOrEmpty(nickname)) return;
+        nickname = (nickname ?? "").Trim();
+        // El perfil queda fijo desde que empieza la unión hasta salir de la Room.
+        if (nickname.Length == 0 || !PhotonNetwork.InLobby) return;
+        bool saved = SaveSystem.SelectNickname(nickname);
         PhotonNetwork.NickName = nickname;
-        SaveSystem.Data.Nickname = nickname;
-        if (!SaveSystem.Save()) SetStatus("El apodo se cambió, pero no se pudo guardar el perfil.");
+        SetStatus(saved ? "Perfil activo: " + nickname : "No se pudo guardar este perfil. Revisá los archivos anteriores.");
     }
 
     public override void OnJoinedRoom()
@@ -204,15 +209,15 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         IsRejoining = false;
         rejoinAttempts = 0;
         leavingOnPurpose = false;
-        showIncompleteGameNotice = false;
+        roomExitNotice = null;
+        if (RejectDuplicateLocalNickname()) return;
 
         SetStatus("En la sala: " + roomName);
         string avatarId = PlayerPrefs.GetString(SaveSystem.AvatarPreferenceKey, "rana");
 
         PhotonNetwork.LocalPlayer.SetCustomProperties(new Hashtable
         {
-            { NetKeys.AVATAR_KEY, avatarId },
-            { NetKeys.PROFILE_ID_KEY, SaveSystem.HasPersistentIdentity ? SaveSystem.Data.PlayerId : null }
+            { NetKeys.AVATAR_KEY, avatarId }
         });
         SaveConfirmedCheckpoint();
         AssignSlots();
@@ -256,6 +261,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
 
     public override void OnPlayerEnteredRoom(Player newPlayer)
     {
+        if (RejectDuplicateLocalNickname()) return;
         AssignSlots();
         if (OnPlayersChanged != null) OnPlayersChanged();
     }
@@ -268,7 +274,28 @@ public class PhotonManager : MonoBehaviourPunCallbacks
 
     public override void OnPlayerPropertiesUpdate(Player targetPlayer, Hashtable changedProps)
     {
+        if (RejectDuplicateLocalNickname()) return;
         if (OnPlayersChanged != null) OnPlayersChanged();
+    }
+
+    private bool RejectDuplicateLocalNickname()
+    {
+        if (!PhotonNetwork.InRoom || RoomProps.GetInt(NetKeys.LEVEL_KEY, -1) != -1) return false;
+        Player local = PhotonNetwork.LocalPlayer;
+        string localName = SaveSystem.SaveNicknameKey(local.NickName);
+        foreach (Player player in PhotonNetwork.PlayerList)
+        {
+            // El actor que entró primero conserva el apodo, incluso si tiene una plaza reservada.
+            if (player.ActorNumber >= local.ActorNumber ||
+                !string.Equals(SaveSystem.SaveNicknameKey(player.NickName), localName, StringComparison.OrdinalIgnoreCase)) continue;
+            if (TryLeaveRoom())
+            {
+                roomExitNotice = "Ese nickname ya está en la sala. Elegí otro para unirte.";
+                SetStatus(roomExitNotice);
+            }
+            return true;
+        }
+        return false;
     }
 
     public override void OnRoomPropertiesUpdate(Hashtable propertiesThatChanged)
@@ -333,22 +360,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
 
     public void StartGame()
     {
-        StartNewGame(null);
-    }
-
-    public void StartNewGame(string overwriteMatchId)
-    {
         if (!CanStartFromMenu()) return;
-        if (!CheckpointStore.TryLoad(out MatchCheckpoint existing, out string error))
-        {
-            SetStatus(error);
-            return;
-        }
-        if (existing != null && !existing.Finished && existing.MatchId != overwriteMatchId)
-        {
-            SetStatus("Confirmá que querés sobrescribir la partida pendiente.");
-            return;
-        }
 
         int first = LiveOpsManager.NextEnabledLevel(-1);
         if (first < 0)
@@ -358,17 +370,10 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         }
 
         var roster = new List<CheckpointPlayer>();
-        var ids = new HashSet<string>();
         foreach (Player player in PhotonNetwork.PlayerList)
         {
             if (player.IsInactive) continue;
-            if (!player.CustomProperties.TryGetValue(NetKeys.PROFILE_ID_KEY, out object value) ||
-                !(value is string id) || !Guid.TryParseExact(id, "N", out _) || !ids.Add(id))
-            {
-                SetStatus("Cada integrante necesita un perfil guardado distinto. Para dos instancias, usá perfiles separados.");
-                return;
-            }
-            roster.Add(new CheckpointPlayer { PlayerId = id, Nickname = player.NickName });
+            roster.Add(new CheckpointPlayer { Nickname = player.NickName.Trim() });
         }
 
         var checkpoint = new MatchCheckpoint
@@ -377,7 +382,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
             Players = roster.ToArray(),
             PendingLevel = first
         };
-        if (!checkpoint.IsValid())
+        if (!checkpoint.IsValid() || !checkpoint.TryGetNicknameKeys(out _))
         {
             SetStatus("No se pudo preparar el equipo para el guardado.");
             return;
@@ -390,20 +395,31 @@ public class PhotonManager : MonoBehaviourPunCallbacks
     {
         if (!PhotonNetwork.InRoom || !PhotonNetwork.IsMasterClient || IsTransitionPending ||
             SceneManager.GetActiveScene().name != NetKeys.MENU_SCENE) return false;
-        if (RoomProps.ActivePlayerCount() >= NetKeys.MIN_PLAYERS && SaveSystem.HasPersistentIdentity) return true;
-        SetStatus("Se necesitan al menos dos jugadores activos y un perfil local guardado.");
-        return false;
+        if (RoomProps.ActivePlayerCount() < NetKeys.MIN_PLAYERS || !SaveSystem.HasPersistentIdentity)
+        {
+            SetStatus("Se necesitan al menos dos jugadores activos y un perfil local guardado.");
+            return false;
+        }
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (Player player in PhotonNetwork.PlayerList)
+        {
+            string name = SaveSystem.SaveNicknameKey(player.NickName);
+            if (name.Length != 0 && names.Add(name)) continue;
+            SetStatus("Cada jugador de la sala necesita un nickname diferente.");
+            return false;
+        }
+        return true;
     }
 
-    public void ContinueGame()
+    public void ContinueGame(string matchId)
     {
         if (!CanStartFromMenu()) return;
-        if (!CheckpointStore.TryLoad(out MatchCheckpoint checkpoint, out string error))
+        if (!CheckpointStore.TryLoad(matchId, out MatchCheckpoint checkpoint))
         {
-            SetStatus(error);
+            SetStatus("No se pudo leer el guardado seleccionado.");
             return;
         }
-        if (checkpoint == null || checkpoint.Finished)
+        if (checkpoint.Finished)
         {
             SetStatus("No hay una partida pendiente en este perfil.");
             return;
@@ -424,14 +440,10 @@ public class PhotonManager : MonoBehaviourPunCallbacks
 
     public bool MatchesCheckpointRoster(MatchCheckpoint checkpoint)
     {
-        // La política de integrantes se aplica sobre IDs persistentes de actores activos.
-        var expected = new HashSet<string>();
-        foreach (CheckpointPlayer player in checkpoint.Players) expected.Add(player.PlayerId);
+        if (!checkpoint.TryGetNicknameKeys(out HashSet<string> expected)) return false;
         foreach (Player player in PhotonNetwork.PlayerList)
         {
-            if (player.IsInactive) continue;
-            if (!player.CustomProperties.TryGetValue(NetKeys.PROFILE_ID_KEY, out object value) ||
-                !(value is string id) || !expected.Remove(id)) return false;
+            if (player.IsInactive || !expected.Remove(SaveSystem.SaveNicknameKey(player.NickName))) return false;
         }
         return expected.Count == 0;
     }
@@ -559,13 +571,14 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         if (RoomProps.GetString(NetKeys.CHECKPOINT_HOST_KEY) != SaveSystem.Data.PlayerId ||
             !PhotonNetwork.CurrentRoom.CustomProperties.TryGetValue(NetKeys.LEVEL_RESULT_KEY, out object value) ||
             !(value is LevelResult result)) return;
-        if (!CheckpointStore.TryLoad(out MatchCheckpoint checkpoint, out string error))
+        string matchId = RoomProps.GetString(NetKeys.MATCH_ID_KEY);
+        if (!CheckpointStore.TryLoad(matchId, out MatchCheckpoint checkpoint))
         {
-            SetStatus(error);
+            SetStatus("No se pudo leer el checkpoint de esta partida.");
             return;
         }
         if (checkpoint == null || checkpoint.Finished || checkpoint.PendingLevel > result.LevelIndex ||
-            checkpoint.MatchId != RoomProps.GetString(NetKeys.MATCH_ID_KEY)) return;
+            checkpoint.MatchId != matchId) return;
 
         checkpoint.PendingLevel = RoomProps.GetInt(NetKeys.NEXT_LEVEL_KEY, -2);
         checkpoint.Finished = checkpoint.PendingLevel == -1;

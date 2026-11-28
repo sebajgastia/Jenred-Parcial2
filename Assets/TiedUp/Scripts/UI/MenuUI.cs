@@ -37,9 +37,9 @@ public class MenuUI : MonoBehaviour
     private PhotonManager photon;
     private Font uiFont;
     private Button continueButton;
-    private Text startLabel;
+    private Button nextCheckpointButton;
     private Text checkpointInfo;
-    private string overwriteMatchId;
+    private string selectedMatchId;
 
     [SerializeField] private Image avatarPreview;
     [SerializeField] private Sprite rana;
@@ -96,7 +96,7 @@ public class MenuUI : MonoBehaviour
 
     private void ShowCurrentPanel()
     {
-        overwriteMatchId = null;
+        if (!PhotonNetwork.InRoom) selectedMatchId = null;
         bool inRoom = PhotonNetwork.InRoom;
         bool inLobby = !inRoom && PhotonNetwork.InLobby;
 
@@ -117,7 +117,10 @@ public class MenuUI : MonoBehaviour
 
     private void OnNicknameEdited(string value)
     {
-        if (photon != null && !string.IsNullOrEmpty(value)) photon.SetNickname(value.Trim());
+        photon?.SetNickname(value);
+        if (nicknameInput != null) nicknameInput.SetTextWithoutNotify(SaveSystem.Data.Nickname);
+        ShowAvatar(PlayerPrefs.GetString(SaveSystem.AvatarPreferenceKey, "rana"));
+        RefreshSaveInfo();
     }
 
     private void OnRandomNickname()
@@ -127,9 +130,7 @@ public class MenuUI : MonoBehaviour
         nicknameApi.RequestRandomNickname(
             nombre =>
             {
-                if (nicknameInput != null) nicknameInput.text = nombre;
-                if (photon != null) photon.SetNickname(nombre);
-                SetStatus("Nombre sugerido por la API: " + nombre);
+                if (PhotonNetwork.InLobby) OnNicknameEdited(nombre);
             },
             error =>
             {
@@ -235,23 +236,7 @@ public class MenuUI : MonoBehaviour
 
     private void OnStartGame()
     {
-        if (photon == null) return;
-        if (!CheckpointStore.TryLoad(out MatchCheckpoint checkpoint, out string error))
-        {
-            SetStatus(error);
-            return;
-        }
-        if (checkpoint != null && !checkpoint.Finished && overwriteMatchId != checkpoint.MatchId)
-        {
-            overwriteMatchId = checkpoint.MatchId;
-            RefreshCheckpoint();
-            SetStatus("Confirmá con el botón para reemplazar el guardado pendiente.");
-            return;
-        }
-        if (overwriteMatchId == null) photon.StartGame();
-        else photon.StartNewGame(overwriteMatchId);
-        overwriteMatchId = null;
-        RefreshCheckpoint();
+        photon?.StartGame();
     }
 
     private void OnLeaveRoom()
@@ -275,26 +260,32 @@ public class MenuUI : MonoBehaviour
         continueButton = Instantiate(startButton, start.parent);
         continueButton.name = "Continuar partida";
         continueButton.onClick = new Button.ButtonClickedEvent();
-        continueButton.onClick.AddListener(() =>
-        {
-            overwriteMatchId = null;
-            photon?.ContinueGame();
-            RefreshCheckpoint();
-        });
+        continueButton.onClick.AddListener(() => photon?.ContinueGame(selectedMatchId));
         RectTransform resume = (RectTransform)continueButton.transform;
         start.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, halfWidth);
         resume.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, halfWidth);
         start.anchoredPosition = center - Vector2.right * (halfWidth + 12f) / 2f;
         resume.anchoredPosition = center + Vector2.right * (halfWidth + 12f) / 2f;
 
-        startLabel = startButton.GetComponentInChildren<Text>(true);
+        Text startLabel = startButton.GetComponentInChildren<Text>(true);
         Text resumeLabel = continueButton.GetComponentInChildren<Text>(true);
         if (resumeLabel != null)
         {
             resumeLabel.fontSize = 24;
             resumeLabel.text = "Continuar partida";
         }
-        if (startLabel != null) startLabel.fontSize = 24;
+        if (startLabel != null)
+        {
+            startLabel.fontSize = 24;
+            startLabel.text = "Nueva partida";
+        }
+        nextCheckpointButton = Instantiate(continueButton, start.parent);
+        nextCheckpointButton.name = "Otro guardado";
+        nextCheckpointButton.onClick = new Button.ButtonClickedEvent();
+        nextCheckpointButton.onClick.AddListener(() => RefreshCheckpoint(true));
+        ((RectTransform)nextCheckpointButton.transform).anchoredPosition = center + Vector2.down * 245f;
+        Text nextLabel = nextCheckpointButton.GetComponentInChildren<Text>(true);
+        if (nextLabel != null) nextLabel.text = "Otro guardado";
 
         checkpointInfo = Instantiate(levelsText, start.parent);
         checkpointInfo.name = "Progreso guardado";
@@ -304,37 +295,48 @@ public class MenuUI : MonoBehaviour
         checkpointInfo.rectTransform.sizeDelta = new Vector2(560f, 120f);
     }
 
-    private void RefreshCheckpoint()
+    private void RefreshCheckpoint(bool selectNext = false)
     {
         if (continueButton == null || checkpointInfo == null) return;
         bool isHost = PhotonNetwork.InRoom && PhotonNetwork.IsMasterClient;
         continueButton.gameObject.SetActive(isHost);
         checkpointInfo.gameObject.SetActive(isHost);
+        nextCheckpointButton.gameObject.SetActive(false);
         if (!isHost) return;
 
-        if (startLabel != null) startLabel.text = overwriteMatchId == null ? "Nueva partida" : "Confirmar reemplazo";
-        bool readable = CheckpointStore.TryLoad(out MatchCheckpoint checkpoint, out string error);
-        bool available = readable && checkpoint != null && !checkpoint.Finished;
+        List<MatchCheckpoint> checkpoints = CheckpointStore.LoadAvailable(out bool unreadable);
+        continueButton.interactable = false;
+        if (checkpoints.Count == 0)
+        {
+            selectedMatchId = null;
+            checkpointInfo.text = unreadable ? "No se pudo leer el guardado." : "No hay una partida guardada.";
+            return;
+        }
+
+        int index = checkpoints.FindIndex(item => item.MatchId == selectedMatchId);
+        if (selectNext) index = (index + 1) % checkpoints.Count;
+        if (index < 0)
+        {
+            index = checkpoints.FindIndex(item => !item.Finished && LiveOpsManager.IsLevelEnabled(item.PendingLevel) &&
+                photon != null && photon.MatchesCheckpointRoster(item));
+            if (index < 0) index = 0;
+        }
+        MatchCheckpoint checkpoint = checkpoints[index];
+        selectedMatchId = checkpoint.MatchId;
+        nextCheckpointButton.gameObject.SetActive(checkpoints.Count > 1);
+        bool available = !checkpoint.Finished;
         bool levelEnabled = available && LiveOpsManager.IsLevelEnabled(checkpoint.PendingLevel);
         bool rosterReady = available && photon != null && photon.MatchesCheckpointRoster(checkpoint);
         continueButton.interactable = levelEnabled && rosterReady;
-        if (!readable)
-        {
-            checkpointInfo.text = error;
-            return;
-        }
-        if (checkpoint == null)
-        {
-            checkpointInfo.text = "No hay una partida guardada.";
-            return;
-        }
         string[] names = System.Array.ConvertAll(checkpoint.Players, player => player.Nickname);
         string progress = checkpoint.Finished ? "Partida guardada finalizada" : "Continuar desde nivel " + (checkpoint.PendingLevel + 1);
-        checkpointInfo.text = $"{progress} · {checkpoint.CompletedCount} completados\n" +
+        checkpointInfo.text = $"{index + 1}/{checkpoints.Count} · {progress} · {checkpoint.CompletedCount} completados\n" +
             $"Tiempo: {GameManager.FormatTime((float)checkpoint.TotalTime)} · Muertes: {checkpoint.TotalDeaths}\n" +
             "Equipo: " + string.Join(", ", names);
         if (available && !levelEnabled)
             checkpointInfo.text += "\nEl nivel guardado está deshabilitado.";
+        else if (available && !checkpoint.TryGetNicknameKeys(out _))
+            checkpointInfo.text += "\nEl guardado contiene apodos repetidos.";
         else if (available && !rosterReady)
             checkpointInfo.text += "\nSe requiere el equipo original completo y activo.";
     }
