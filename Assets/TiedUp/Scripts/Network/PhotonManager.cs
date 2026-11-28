@@ -31,19 +31,19 @@ public class PhotonManager : MonoBehaviourPunCallbacks
     public event Action OnRoomListChanged;
     public event Action OnPlayersChanged;
     public event Action OnRoomPropsChanged;
-    public event Action<string> OnStatus;
+    public event Action<Func<string>> OnStatus;
 
     // OnRoomListUpdate solo manda las salas que CAMBIARON, asi que guardamos la lista completa.
     private readonly Dictionary<string, RoomInfo> cachedRoomList = new Dictionary<string, RoomInfo>();
     public Dictionary<string, RoomInfo> CachedRoomList { get { return cachedRoomList; } }
 
-    public string LastStatus { get; private set; }
+    public Func<string> LastStatus { get; private set; }
     public bool IsRejoining { get; private set; }
 
     private int rejoinAttempts;
     private bool leavingOnPurpose;
-    private string roomExitNotice;
-    public const string IncompleteGameNotice = "No se puede continuar la partida: faltan jugadores.";
+    private Func<string> roomExitNotice;
+    private const string AutomaticRoomHostKey = "autoRoomHost";
     private int? pendingLevelIndex;
     private MatchCheckpoint pendingInitialCheckpoint;
     private float transitionRequestedAt;
@@ -75,7 +75,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
 
         if (!PhotonNetwork.IsConnected)
         {
-            SetStatus("Conectando al servidor...");
+            SetStatus("Network", "connection.connecting");
             // Cada proceso tiene su identidad de conexión, independiente del apodo y del archivo.
             // PUN conserva esta identidad durante el rejoin de la sesión.
             if (PhotonNetwork.AuthValues == null)
@@ -93,14 +93,14 @@ public class PhotonManager : MonoBehaviourPunCallbacks
 
         if (IsRejoining) return; // ReconnectAndRejoin se encarga de volver a la sala
 
-        SetStatus("Conectado. Entrando al lobby...");
+        SetStatus("Network", "connection.joining_lobby");
         PhotonNetwork.JoinLobby();
     }
 
     public override void OnJoinedLobby()
     {
         cachedRoomList.Clear();
-        SetStatus(roomExitNotice ?? "En el lobby. Crea una sala o unite a una.");
+        SetStatus(roomExitNotice ?? (() => LocalizedUi.Text("Network", "connection.in_lobby")));
         roomExitNotice = null;
         if (OnLobbyReady != null) OnLobbyReady();
     }
@@ -129,7 +129,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
 
     // ------------------------------------------------------------------ Rooms
 
-    private RoomOptions BuildRoomOptions()
+    private RoomOptions BuildRoomOptions(bool automaticName)
     {
         RoomOptions roomOptions = new RoomOptions();
         roomOptions.IsVisible = true;
@@ -144,30 +144,32 @@ public class PhotonManager : MonoBehaviourPunCallbacks
             { NetKeys.LEVEL_MASK_KEY, LiveOpsManager.AllLevelsMask() }
         };
         // Propiedades que se ven desde el lobby (sin entrar a la sala)
-        roomOptions.CustomRoomPropertiesForLobby = new string[] { NetKeys.LEVEL_KEY };
+        if (automaticName) roomOptions.CustomRoomProperties[AutomaticRoomHostKey] = PhotonNetwork.NickName;
+        roomOptions.CustomRoomPropertiesForLobby = new[] { NetKeys.LEVEL_KEY, AutomaticRoomHostKey };
         return roomOptions;
     }
 
     public void CreateRoom(string roomName)
     {
         if (!PhotonNetwork.IsConnectedAndReady) return;
-        if (string.IsNullOrEmpty(roomName)) roomName = "Sala de " + PhotonNetwork.NickName;
-        SetStatus("Creando sala...");
-        PhotonNetwork.CreateRoom(roomName, BuildRoomOptions(), TypedLobby.Default);
+        bool automaticName = string.IsNullOrEmpty(roomName);
+        if (automaticName) roomName = "Sala de " + PhotonNetwork.NickName;
+        SetStatus("Network", "room.creating");
+        PhotonNetwork.CreateRoom(roomName, BuildRoomOptions(automaticName), TypedLobby.Default);
     }
 
-    public void JoinRoom(string roomName)
+    public void JoinRoom(RoomInfo room)
     {
         if (!PhotonNetwork.IsConnectedAndReady) return;
-        SetStatus("Entrando a " + roomName + "...");
-        PhotonNetwork.JoinRoom(roomName);
+        SetStatus("Network", "room.joining", "roomName", (Func<string>)(() => DisplayRoomName(room)));
+        PhotonNetwork.JoinRoom(room.Name);
     }
 
     public void QuickPlay()
     {
         if (!PhotonNetwork.IsConnectedAndReady) return;
-        SetStatus("Buscando sala...");
-        PhotonNetwork.JoinRandomOrCreateRoom(roomName: "Sala de " + PhotonNetwork.NickName, roomOptions: BuildRoomOptions());
+        SetStatus("Network", "room.searching");
+        PhotonNetwork.JoinRandomOrCreateRoom(roomName: "Sala de " + PhotonNetwork.NickName, roomOptions: BuildRoomOptions(true));
     }
 
     public void LeaveRoom()
@@ -178,8 +180,8 @@ public class PhotonManager : MonoBehaviourPunCallbacks
     public void LeaveIncompleteGame()
     {
         if (!TryLeaveRoom()) return;
-        roomExitNotice = IncompleteGameNotice;
-        SetStatus(IncompleteGameNotice);
+        roomExitNotice = () => LocalizedUi.Text("Gameplay", "team.insufficient");
+        SetStatus(roomExitNotice);
     }
 
     private bool TryLeaveRoom()
@@ -197,7 +199,8 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         if (nickname.Length == 0 || !PhotonNetwork.InLobby) return;
         bool saved = SaveSystem.SelectNickname(nickname);
         PhotonNetwork.NickName = nickname;
-        SetStatus(saved ? "Perfil activo: " + nickname : "No se pudo guardar este perfil. Revisá los archivos anteriores.");
+        if (saved) SetStatus("Menu", "profile.active", "nickname", nickname);
+        else SetStatus("SaveSystem", "profile.write_failed");
     }
 
     public override void OnJoinedRoom()
@@ -212,7 +215,8 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         roomExitNotice = null;
         if (RejectDuplicateLocalNickname()) return;
 
-        SetStatus("En la sala: " + roomName);
+        Room joinedRoom = PhotonNetwork.CurrentRoom;
+        SetStatus("Network", "room.joined", "roomName", (Func<string>)(() => DisplayRoomName(joinedRoom)));
         string avatarId = PlayerPrefs.GetString(SaveSystem.AvatarPreferenceKey, "rana");
 
         PhotonNetwork.LocalPlayer.SetCustomProperties(new Hashtable
@@ -240,7 +244,8 @@ public class PhotonManager : MonoBehaviourPunCallbacks
 
     public override void OnCreateRoomFailed(short returnCode, string message)
     {
-        SetStatus("No se pudo crear la sala: " + message);
+        Debug.LogWarning("Photon room error: " + returnCode + " " + message);
+        SetStatus("Network", "room.create_failed");
     }
 
     public override void OnJoinRoomFailed(short returnCode, string message)
@@ -248,15 +253,18 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         if (IsRejoining)
         {
             // La sala ya no existe o se vencio nuestro PlayerTtl: Hard Disconnect.
-            GiveUpRejoin("No se pudo volver a la sala: " + message);
+            Debug.LogWarning("Rejoin failed: " + returnCode + " " + message);
+            GiveUpRejoin("connection.rejoin_failed");
             return;
         }
-        SetStatus("No se pudo entrar: " + message);
+        Debug.LogWarning("Photon room error: " + returnCode + " " + message);
+        SetStatus("Network", "room.join_failed");
     }
 
     public override void OnJoinRandomFailed(short returnCode, string message)
     {
-        SetStatus("No se encontro sala: " + message);
+        Debug.LogWarning("Photon room error: " + returnCode + " " + message);
+        SetStatus("Network", "room.not_found");
     }
 
     public override void OnPlayerEnteredRoom(Player newPlayer)
@@ -290,7 +298,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
                 !string.Equals(SaveSystem.SaveNicknameKey(player.NickName), localName, StringComparison.OrdinalIgnoreCase)) continue;
             if (TryLeaveRoom())
             {
-                roomExitNotice = "Ese nickname ya está en la sala. Elegí otro para unirte.";
+                roomExitNotice = () => LocalizedUi.Text("Network", "room.duplicate_nickname");
                 SetStatus(roomExitNotice);
             }
             return true;
@@ -365,7 +373,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         int first = LiveOpsManager.NextEnabledLevel(-1);
         if (first < 0)
         {
-            SetStatus("No hay niveles habilitados (LiveOps).");
+            SetStatus("Lobby", "liveops.no_levels");
             return;
         }
 
@@ -384,11 +392,11 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         };
         if (!checkpoint.IsValid() || !checkpoint.TryGetNicknameKeys(out _))
         {
-            SetStatus("No se pudo preparar el equipo para el guardado.");
+            SetStatus("SaveSystem", "game.prepare_failed");
             return;
         }
         if (!RequestTransition(first, checkpoint, true))
-            SetStatus("No se pudo iniciar la partida. Volvé a intentar.");
+            SetStatus("Network", "game.start_failed");
     }
 
     private bool CanStartFromMenu()
@@ -397,7 +405,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
             SceneManager.GetActiveScene().name != NetKeys.MENU_SCENE) return false;
         if (RoomProps.ActivePlayerCount() < NetKeys.MIN_PLAYERS || !SaveSystem.HasPersistentIdentity)
         {
-            SetStatus("Se necesitan al menos dos jugadores activos y un perfil local guardado.");
+            SetStatus("Network", "game.start_requirements", "minimumPlayers", NetKeys.MIN_PLAYERS);
             return false;
         }
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -405,7 +413,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         {
             string name = SaveSystem.SaveNicknameKey(player.NickName);
             if (name.Length != 0 && names.Add(name)) continue;
-            SetStatus("Cada jugador de la sala necesita un nickname diferente.");
+            SetStatus("Network", "room.distinct_nicknames");
             return false;
         }
         return true;
@@ -416,26 +424,26 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         if (!CanStartFromMenu()) return;
         if (!CheckpointStore.TryLoad(matchId, out MatchCheckpoint checkpoint))
         {
-            SetStatus("No se pudo leer el guardado seleccionado.");
+            SetStatus("SaveSystem", "game.read_failed");
             return;
         }
         if (checkpoint.Finished)
         {
-            SetStatus("No hay una partida pendiente en este perfil.");
+            SetStatus("SaveSystem", "game.no_pending");
             return;
         }
         if (!LiveOpsManager.IsLevelEnabled(checkpoint.PendingLevel))
         {
-            SetStatus("El nivel guardado está deshabilitado. Se conserva el checkpoint.");
+            SetStatus("SaveSystem", "game.level_disabled");
             return;
         }
         if (!MatchesCheckpointRoster(checkpoint))
         {
-            SetStatus("La sala no tiene el equipo requerido por el guardado.");
+            SetStatus("SaveSystem", "game.team_required");
             return;
         }
         if (!RequestTransition(checkpoint.PendingLevel, checkpoint))
-            SetStatus("No se pudo continuar la partida. Volvé a intentar.");
+            SetStatus("SaveSystem", "game.continue_failed");
     }
 
     public bool MatchesCheckpointRoster(MatchCheckpoint checkpoint)
@@ -562,7 +570,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
             PhotonNetwork.CurrentRoom.IsOpen = true;
             PhotonNetwork.CurrentRoom.IsVisible = true;
         }
-        SetStatus("Photon no confirmó la transición a tiempo.");
+        SetStatus("Network", "game.transition_timeout");
     }
 
     private void SaveConfirmedCheckpoint()
@@ -574,7 +582,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         string matchId = RoomProps.GetString(NetKeys.MATCH_ID_KEY);
         if (!CheckpointStore.TryLoad(matchId, out MatchCheckpoint checkpoint))
         {
-            SetStatus("No se pudo leer el checkpoint de esta partida.");
+            SetStatus("SaveSystem", "game.read_failed");
             return;
         }
         if (checkpoint == null || checkpoint.Finished || checkpoint.PendingLevel > result.LevelIndex ||
@@ -591,7 +599,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
     private void SaveCheckpoint(MatchCheckpoint checkpoint)
     {
         if (!CheckpointStore.TrySave(checkpoint))
-            SetStatus("No se pudo guardar el checkpoint. Se conserva el último guardado válido.");
+            SetStatus("SaveSystem", "game.write_failed");
     }
 
     // ------------------------------------------------------------------ Desconexion / Seamless reconnection
@@ -608,7 +616,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         {
             // Hard Disconnect: volvemos a empezar desde el menu.
             IsRejoining = false;
-            SetStatus("Desconectado (" + cause + "). Reconectando...");
+            SetStatus("Network", "connection.disconnected");
             StartCoroutine(ReconnectFromScratch());
             return;
         }
@@ -620,7 +628,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         }
         else
         {
-            GiveUpRejoin("No se pudo reconectar.");
+            GiveUpRejoin("connection.reconnect_failed");
         }
     }
 
@@ -628,7 +636,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
     {
         IsRejoining = true;
         rejoinAttempts++;
-        SetStatus("Conexion perdida. Reconectando (" + rejoinAttempts + "/" + maxRejoinAttempts + ")...");
+        SetStatus("Network", "connection.reconnect_attempt", "attempt", rejoinAttempts, "maxAttempts", maxRejoinAttempts);
 
         yield return new WaitForSecondsRealtime(secondsBetweenRejoinAttempts);
 
@@ -636,7 +644,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         if (!PhotonNetwork.ReconnectAndRejoin())
         {
             if (rejoinAttempts < maxRejoinAttempts) StartCoroutine(TryRejoin());
-            else GiveUpRejoin("No se pudo reconectar.");
+            else GiveUpRejoin("connection.reconnect_failed");
         }
     }
 
@@ -644,7 +652,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
     {
         IsRejoining = false;
         rejoinAttempts = 0;
-        SetStatus(reason);
+        SetStatus("Network", reason);
         if (SceneManager.GetActiveScene().name != NetKeys.MENU_SCENE)
         {
             SceneManager.LoadScene(NetKeys.MENU_SCENE);
@@ -665,10 +673,22 @@ public class PhotonManager : MonoBehaviourPunCallbacks
 
     // ------------------------------------------------------------------ Util
 
-    private void SetStatus(string message)
+    public static string DisplayRoomName(RoomInfo room)
     {
-        LastStatus = message;
-        Debug.Log("[PhotonManager] " + message);
-        if (OnStatus != null) OnStatus(message);
+        if (room.CustomProperties.TryGetValue(AutomaticRoomHostKey, out object value) && value is string host)
+            return LocalizedUi.Text("Lobby", "rooms.generated_name", "nickname", host);
+        return room.Name;
+    }
+
+    private void SetStatus(string table, string key, params object[] arguments)
+    {
+        Debug.Log("[PhotonManager] " + table + "/" + key);
+        SetStatus(() => LocalizedUi.Text(table, key, arguments));
+    }
+
+    private void SetStatus(Func<string> render)
+    {
+        LastStatus = render;
+        OnStatus?.Invoke(render);
     }
 }

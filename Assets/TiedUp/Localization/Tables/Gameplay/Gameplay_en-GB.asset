@@ -1,0 +1,117 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e9620f8c34305754d8cc9a7e49e852d9, type: 3}
+  m_Name: Gameplay_en-GB
+  m_EditorClassIdentifier: 
+  m_LocaleId:
+    m_Code: en-GB
+  m_SharedData: {fileID: 11400000, guid: 33e742a80cf51f74c870d8c015013e36, type: 2}
+  m_Metadata:
+    m_Items:
+    - rid: 5964110158594310208
+  m_TableData:
+  - m_Id: 309211136
+    m_Localized: "A / D or arrow keys: move \xB7 Space / W: jump\nEnter: chat \xB7
+      F3: lag simulator \xB7 Esc: leave"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599744
+    m_Localized: "Press Enter to chat\u2026"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599745
+    m_Localized: "Waiting for the Master Client\u2026"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599746
+    m_Localized: GO!
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599747
+    m_Localized: 'A teammate lost connection.
+
+      Waiting for them to reconnect:
+      {seconds} s'
+    m_Metadata:
+      m_Items:
+      - rid: 5964110158594310208
+  - m_Id: 317599748
+    m_Localized: "The game can\u2019t continue: there aren\u2019t enough players."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599749
+    m_Localized: 'Keys: {collected}/{total}'
+    m_Metadata:
+      m_Items:
+      - rid: 5964110158594310208
+  - m_Id: 317599750
+    m_Localized: EXIT
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599751
+    m_Localized: 'Bottomless pit
+
+      Jump!'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599752
+    m_Localized: 'Press both buttons
+
+      AT THE SAME TIME'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599753
+    m_Localized: 'This door stays open while
+
+      someone stands on the button.'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599754
+    m_Localized: "You\u2019re tied together. Stay within\nthe length of the rope."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599755
+    m_Localized: 'These platforms fall.
+
+      Cross together and be quick!'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599756
+    m_Localized: You need the key to open the exit.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599757
+    m_Localized: 'RED ZONE: only the red player can pass.
+
+      Hold them with the
+      rope while
+
+      they hang down to grab the key.'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599758
+    m_Localized: 'Push the block to the ledge
+
+      and use it to climb up.'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599759
+    m_Localized: Trampoline
+    m_Metadata:
+      m_Items: []
+  references:
+    version: 2
+    RefIds:
+    - rid: 5964110158594310208
+      type: {class: SmartFormatTag, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_Entries: 0330ee12000000000530ee1200000000

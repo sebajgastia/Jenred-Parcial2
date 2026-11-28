@@ -1,0 +1,116 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5b11a58205ec3474ca216360e9fa74a8, type: 3}
+  m_Name: Lobby Shared Data
+  m_EditorClassIdentifier: 
+  m_TableCollectionName: Lobby
+  m_TableCollectionNameGuidString: 45d25665f1081cb46b4eee7ad7030279
+  m_Entries:
+  - m_Id: 309211136
+    m_Key: rooms.available
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599744
+    m_Key: rooms.name
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599745
+    m_Key: rooms.create
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599746
+    m_Key: rooms.quick_play
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599747
+    m_Key: rooms.leave
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599748
+    m_Key: rooms.title
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599749
+    m_Key: rooms.heading
+    m_Metadata:
+      m_Items: []
+  - m_Id: 321794048
+    m_Key: rooms.default_name
+    m_Metadata:
+      m_Items: []
+  - m_Id: 321794049
+    m_Key: rooms.entry
+    m_Metadata:
+      m_Items: []
+  - m_Id: 321794050
+    m_Key: players.heading
+    m_Metadata:
+      m_Items: []
+  - m_Id: 321794051
+    m_Key: players.master
+    m_Metadata:
+      m_Items: []
+  - m_Id: 321794052
+    m_Key: players.local
+    m_Metadata:
+      m_Items: []
+  - m_Id: 321794053
+    m_Key: players.disconnected
+    m_Metadata:
+      m_Items: []
+  - m_Id: 321794054
+    m_Key: chat.heading
+    m_Metadata:
+      m_Items: []
+  - m_Id: 321794055
+    m_Key: chat.placeholder
+    m_Metadata:
+      m_Items: []
+  - m_Id: 321794056
+    m_Key: game.start
+    m_Metadata:
+      m_Items: []
+  - m_Id: 321794057
+    m_Key: liveops.title
+    m_Metadata:
+      m_Items: []
+  - m_Id: 321794058
+    m_Key: liveops.level_enabled
+    m_Metadata:
+      m_Items: []
+  - m_Id: 321794059
+    m_Key: liveops.level_disabled
+    m_Metadata:
+      m_Items: []
+  - m_Id: 321794060
+    m_Key: liveops.controls
+    m_Metadata:
+      m_Items: []
+  - m_Id: 321794061
+    m_Key: liveops.no_levels
+    m_Metadata:
+      m_Items: []
+  - m_Id: 7005811912704
+    m_Key: rooms.generated_name
+    m_Metadata:
+      m_Items: []
+  m_Metadata:
+    m_Items: []
+  m_KeyGenerator:
+    rid: 5964110158594310203
+  references:
+    version: 2
+    RefIds:
+    - rid: 5964110158594310203
+      type: {class: DistributedUIDGenerator, ns: UnityEngine.Localization.Tables, asm: Unity.Localization}
+      data:
+        m_CustomEpoch: 1795879857058

@@ -14,4 +14,6 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/TiedUp/Scenes/Level2.unity
     guid: 5ff6fecae9befac4ca0878130fdee938
-  m_configObjects: {}
+  m_configObjects:
+    com.unity.addressableassets: {fileID: 11400000, guid: a0137b7f1f0a4874c993bc5df4dc82b1, type: 2}
+    com.unity.localization.settings: {fileID: 11400000, guid: 3d9dcd215becd98439e4c1c00133b84b, type: 2}

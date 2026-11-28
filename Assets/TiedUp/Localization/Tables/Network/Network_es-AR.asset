@@ -1,0 +1,152 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e9620f8c34305754d8cc9a7e49e852d9, type: 3}
+  m_Name: Network_es-AR
+  m_EditorClassIdentifier: 
+  m_LocaleId:
+    m_Code: es-AR
+  m_SharedData: {fileID: 11400000, guid: c0d8757f33b955a4c8dd9a7ab68678d2, type: 2}
+  m_Metadata:
+    m_Items:
+    - rid: 5964110158594310213
+  m_TableData:
+  - m_Id: 305016832
+    m_Localized: "Conectando a Photon\u2026"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599744
+    m_Localized: "Conectado. Entrando al lobby\u2026"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599745
+    m_Localized: "Est\xE1s en el lobby. Cre\xE1 una sala o unite a una."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599746
+    m_Localized: "Creando sala\u2026"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599747
+    m_Localized: "Entrando a {roomName}\u2026"
+    m_Metadata:
+      m_Items:
+      - rid: 5964110158594310213
+  - m_Id: 317599748
+    m_Localized: "Buscando una sala\u2026"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599749
+    m_Localized: "Est\xE1s en la sala: {roomName}"
+    m_Metadata:
+      m_Items:
+      - rid: 5964110158594310213
+  - m_Id: 317599750
+    m_Localized: No se pudo crear la sala.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599751
+    m_Localized: No se pudo entrar a la sala.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599752
+    m_Localized: "No se encontr\xF3 una sala."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599753
+    m_Localized: "Ese apodo ya se usa en la sala. Eleg\xED otro para entrar."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599754
+    m_Localized: Cada jugador de la sala necesita un apodo distinto.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599755
+    m_Localized: "No se pudo iniciar la partida. Volv\xE9 a intentar."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599756
+    m_Localized: Se necesitan al menos {minimumPlayers} jugadores activos y un perfil
+      local guardado.
+    m_Metadata:
+      m_Items:
+      - rid: 5964110158594310213
+  - m_Id: 317599757
+    m_Localized: "Photon no confirm\xF3 la transici\xF3n a tiempo."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599758
+    m_Localized: "Se cort\xF3 la conexi\xF3n. Reconectando\u2026"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599759
+    m_Localized: "Se perdi\xF3 la conexi\xF3n. Reconectando ({attempt}/{maxAttempts})\u2026"
+    m_Metadata:
+      m_Items:
+      - rid: 5964110158594310213
+  - m_Id: 317599760
+    m_Localized: No se pudo reconectar.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599761
+    m_Localized: No se pudo volver a la sala.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599762
+    m_Localized: 'Nuevo Master Client: {nickname}'
+    m_Metadata:
+      m_Items:
+      - rid: 5964110158594310213
+  - m_Id: 317599763
+    m_Localized: "{nickname} perdi\xF3 la conexi\xF3n y puede volver."
+    m_Metadata:
+      m_Items:
+      - rid: 5964110158594310213
+  - m_Id: 317599764
+    m_Localized: "{nickname} sali\xF3 de la partida."
+    m_Metadata:
+      m_Items:
+      - rid: 5964110158594310213
+  - m_Id: 317599765
+    m_Localized: "{nickname} volvi\xF3 a la partida."
+    m_Metadata:
+      m_Items:
+      - rid: 5964110158594310213
+  - m_Id: 317599766
+    m_Localized: "Sin conexi\xF3n a la sala"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 317599767
+    m_Localized: 'Ping (RTT): {milliseconds} ms'
+    m_Metadata:
+      m_Items:
+      - rid: 5964110158594310213
+  - m_Id: 317599768
+    m_Localized: "Latencia del \xFAltimo paquete: {milliseconds} ms"
+    m_Metadata:
+      m_Items:
+      - rid: 5964110158594310213
+  - m_Id: 317599769
+    m_Localized: 'Master Client: {nickname}'
+    m_Metadata:
+      m_Items:
+      - rid: 5964110158594310213
+  - m_Id: 317599770
+    m_Localized: 'F3: simulador de lag'
+    m_Metadata:
+      m_Items: []
+  references:
+    version: 2
+    RefIds:
+    - rid: 5964110158594310213
+      type: {class: SmartFormatTag, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_Entries: 0330ee12000000000530ee12000000000c30ee12000000000f30ee12000000001230ee12000000001330ee12000000001430ee12000000001530ee12000000001730ee12000000001830ee12000000001930ee1200000000

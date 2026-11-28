@@ -1,7 +1,12 @@
+using System;
+using System.Collections;
 using System.Collections.Generic;
 using Photon.Pun;
 using Photon.Realtime;
 using UnityEngine;
+using UnityEngine.Localization;
+using UnityEngine.Localization.Components;
+using UnityEngine.Localization.Settings;
 using UnityEngine.UI;
 
 // UI del menu: conexion -> lobby (lista de salas) -> sala (jugadores, chat, empezar).
@@ -40,6 +45,7 @@ public class MenuUI : MonoBehaviour
     private Button nextCheckpointButton;
     private Text checkpointInfo;
     private string selectedMatchId;
+    private Func<string> renderStatus;
 
     [SerializeField] private Image avatarPreview;
     [SerializeField] private Sprite rana;
@@ -78,10 +84,27 @@ public class MenuUI : MonoBehaviour
         ShowAvatar(PlayerPrefs.GetString(SaveSystem.AvatarPreferenceKey, "rana"));
         RefreshSaveInfo();
         ShowCurrentPanel();
+        LocalizationSettings.SelectedLocaleChanged += RefreshLanguage;
+        StartCoroutine(RefreshAfterLocalization());
+    }
+
+    private IEnumerator RefreshAfterLocalization()
+    {
+        yield return LocalizationSettings.InitializationOperation;
+        RefreshLanguage(null);
+    }
+
+    private void RefreshLanguage(Locale locale)
+    {
+        SetStatus(renderStatus);
+        RefreshSaveInfo();
+        if (PhotonNetwork.InRoom) RefreshRoom();
+        if (PhotonNetwork.InLobby) RefreshRoomList();
     }
 
     void OnDestroy()
     {
+        LocalizationSettings.SelectedLocaleChanged -= RefreshLanguage;
         if (photon == null) return;
         photon.OnLobbyReady -= ShowCurrentPanel;
         photon.OnRoom -= ShowCurrentPanel;
@@ -108,9 +131,10 @@ public class MenuUI : MonoBehaviour
         if (inLobby) RefreshRoomList();
     }
 
-    private void SetStatus(string message)
+    private void SetStatus(Func<string> render)
     {
-        if (statusText != null) statusText.text = message;
+        renderStatus = render;
+        if (statusText != null) statusText.text = render?.Invoke() ?? "";
     }
 
     // ------------------------------------------------------------------ Lobby
@@ -126,7 +150,7 @@ public class MenuUI : MonoBehaviour
     private void OnRandomNickname()
     {
         if (nicknameApi == null) return;
-        SetStatus("Pidiendo un nombre a la API...");
+        SetStatus(() => LocalizedUi.Text("Menu", "nickname.requesting"));
         nicknameApi.RequestRandomNickname(
             nombre =>
             {
@@ -135,7 +159,7 @@ public class MenuUI : MonoBehaviour
             error =>
             {
                 // El juego sigue funcionando aunque la API falle.
-                SetStatus("La API no respondio (" + error + "). Escribi tu nombre a mano.");
+                SetStatus(() => LocalizedUi.Text("Menu", "nickname.request_failed"));
             });
     }
 
@@ -164,7 +188,6 @@ public class MenuUI : MonoBehaviour
             RoomInfo info = pair.Value;
             if (!info.IsOpen || !info.IsVisible) continue;
 
-            string roomName = info.Name;
             GameObject row = DefaultControls.CreateButton(new DefaultControls.Resources());
             row.transform.SetParent(roomListContainer, false);
 
@@ -177,10 +200,11 @@ public class MenuUI : MonoBehaviour
             {
                 if (uiFont != null) label.font = uiFont;
                 label.fontSize = 24;
-                label.text = roomName + "   (" + info.PlayerCount + "/" + info.MaxPlayers + ")";
+                label.text = LocalizedUi.Text("Lobby", "rooms.entry", "roomName", PhotonManager.DisplayRoomName(info),
+                    "players", info.PlayerCount, "capacity", info.MaxPlayers);
             }
 
-            row.GetComponent<Button>().onClick.AddListener(() => { if (photon != null) photon.JoinRoom(roomName); });
+            row.GetComponent<Button>().onClick.AddListener(() => { if (photon != null) photon.JoinRoom(info); });
         }
     }
 
@@ -188,10 +212,12 @@ public class MenuUI : MonoBehaviour
     {
         if (saveInfoText == null) return;
         PlayerSaveData data = SaveSystem.Data;
-        string text = "Niveles completados: " + data.LevelsCompleted + "   Muertes totales: " + data.TotalDeaths;
+        string text = LocalizedUi.Text("Results", "stats.levels_completed", "levels", data.LevelsCompleted) + "   " +
+            LocalizedUi.Text("Results", "stats.total_deaths", "deaths", data.TotalDeaths);
         for (int i = 0; i < data.BestTimes.Count; i++)
         {
-            if (data.BestTimes[i] > 0f) text += "\nRecord nivel " + (i + 1) + ": " + GameManager.FormatTime(data.BestTimes[i]);
+            if (data.BestTimes[i] > 0f) text += "\n" + LocalizedUi.Text("Results", "records.level",
+                "level", i + 1, "time", GameManager.FormatTime(data.BestTimes[i]));
         }
         saveInfoText.text = text;
     }
@@ -202,7 +228,7 @@ public class MenuUI : MonoBehaviour
     {
         if (!PhotonNetwork.InRoom) return;
 
-        if (roomTitleText != null) roomTitleText.text = "Sala: " + PhotonNetwork.CurrentRoom.Name;
+        if (roomTitleText != null) roomTitleText.text = LocalizedUi.Text("Lobby", "rooms.title", "roomName", PhotonManager.DisplayRoomName(PhotonNetwork.CurrentRoom));
 
         if (playersText != null)
         {
@@ -212,9 +238,9 @@ public class MenuUI : MonoBehaviour
                 int slot = RoomProps.GetSlot(p);
                 string color = ColorUtility.ToHtmlStringRGB(NetKeys.ColorOfSlot(slot));
                 text += "<color=#" + color + ">■ " + p.NickName + "</color>";
-                if (p.IsMasterClient) text += "  [Master]";
-                if (p.IsLocal) text += "  (vos)";
-                if (p.IsInactive) text += "  (desconectado)";
+                if (p.IsMasterClient) text += "  " + LocalizedUi.Text("Lobby", "players.master");
+                if (p.IsLocal) text += "  " + LocalizedUi.Text("Lobby", "players.local");
+                if (p.IsInactive) text += "  " + LocalizedUi.Text("Lobby", "players.disconnected");
                 text += "\n";
             }
             playersText.text = text;
@@ -222,8 +248,14 @@ public class MenuUI : MonoBehaviour
 
         if (levelsText != null)
         {
-            levelsText.text = "LiveOps - " + LiveOpsManager.Describe(LiveOpsManager.CurrentMask()) +
-                              (PhotonNetwork.IsMasterClient ? "\n(Master: F5 / F6 para habilitar o deshabilitar)" : "");
+            var availability = new List<string>();
+            for (int i = 0; i < NetKeys.LEVEL_SCENES.Length; i++)
+            {
+                string key = LiveOpsManager.IsLevelEnabled(i) ? "liveops.level_enabled" : "liveops.level_disabled";
+                availability.Add(LocalizedUi.Text("Lobby", key, "level", i + 1));
+            }
+            levelsText.text = LocalizedUi.Text("Lobby", "liveops.title") + " · " + string.Join("  ", availability);
+            if (PhotonNetwork.IsMasterClient) levelsText.text += "\n" + LocalizedUi.Text("Lobby", "liveops.controls");
         }
 
         if (startButton != null)
@@ -269,23 +301,15 @@ public class MenuUI : MonoBehaviour
 
         Text startLabel = startButton.GetComponentInChildren<Text>(true);
         Text resumeLabel = continueButton.GetComponentInChildren<Text>(true);
-        if (resumeLabel != null)
-        {
-            resumeLabel.fontSize = 24;
-            resumeLabel.text = "Continuar partida";
-        }
-        if (startLabel != null)
-        {
-            startLabel.fontSize = 24;
-            startLabel.text = "Nueva partida";
-        }
         nextCheckpointButton = Instantiate(continueButton, start.parent);
         nextCheckpointButton.name = "Otro guardado";
         nextCheckpointButton.onClick = new Button.ButtonClickedEvent();
         nextCheckpointButton.onClick.AddListener(() => RefreshCheckpoint(true));
         ((RectTransform)nextCheckpointButton.transform).anchoredPosition = center + Vector2.down * 245f;
         Text nextLabel = nextCheckpointButton.GetComponentInChildren<Text>(true);
-        if (nextLabel != null) nextLabel.text = "Otro guardado";
+        LocalizeSaveButton(startLabel, "game.new", "New game");
+        LocalizeSaveButton(resumeLabel, "game.continue", "Continue game");
+        LocalizeSaveButton(nextLabel, "game.next_save", "Next saved game");
 
         checkpointInfo = Instantiate(levelsText, start.parent);
         checkpointInfo.name = "Progreso guardado";
@@ -293,6 +317,16 @@ public class MenuUI : MonoBehaviour
         checkpointInfo.raycastTarget = false;
         checkpointInfo.rectTransform.anchoredPosition = center + Vector2.down * 168f;
         checkpointInfo.rectTransform.sizeDelta = new Vector2(560f, 120f);
+    }
+
+    private static void LocalizeSaveButton(Text label, string key, string englishPreview)
+    {
+        if (label == null) return;
+        label.fontSize = 24;
+        label.text = englishPreview;
+        var localizer = label.gameObject.AddComponent<LocalizeStringEvent>();
+        localizer.OnUpdateString.AddListener(value => label.text = value);
+        localizer.StringReference = new LocalizedString("SaveSystem", key);
     }
 
     private void RefreshCheckpoint(bool selectNext = false)
@@ -309,7 +343,7 @@ public class MenuUI : MonoBehaviour
         if (checkpoints.Count == 0)
         {
             selectedMatchId = null;
-            checkpointInfo.text = unreadable ? "No se pudo leer el guardado." : "No hay una partida guardada.";
+            checkpointInfo.text = LocalizedUi.Text("SaveSystem", unreadable ? "game.read_failed" : "game.none");
             return;
         }
 
@@ -329,16 +363,19 @@ public class MenuUI : MonoBehaviour
         bool rosterReady = available && photon != null && photon.MatchesCheckpointRoster(checkpoint);
         continueButton.interactable = levelEnabled && rosterReady;
         string[] names = System.Array.ConvertAll(checkpoint.Players, player => player.Nickname);
-        string progress = checkpoint.Finished ? "Partida guardada finalizada" : "Continuar desde nivel " + (checkpoint.PendingLevel + 1);
-        checkpointInfo.text = $"{index + 1}/{checkpoints.Count} · {progress} · {checkpoint.CompletedCount} completados\n" +
-            $"Tiempo: {GameManager.FormatTime((float)checkpoint.TotalTime)} · Muertes: {checkpoint.TotalDeaths}\n" +
-            "Equipo: " + string.Join(", ", names);
+        string progress = checkpoint.Finished ? LocalizedUi.Text("SaveSystem", "game.finished") :
+            LocalizedUi.Text("SaveSystem", "game.resume_level", "level", checkpoint.PendingLevel + 1);
+        checkpointInfo.text = LocalizedUi.Text("SaveSystem", "game.list_position", "index", index + 1, "total", checkpoints.Count) +
+            " · " + progress + " · " + LocalizedUi.Text("Results", "stats.levels_completed", "levels", checkpoint.CompletedCount) + "\n" +
+            LocalizedUi.Text("Common", "stats.time", "time", GameManager.FormatTime((float)checkpoint.TotalTime)) + " · " +
+            LocalizedUi.Text("Common", "stats.deaths", "deaths", checkpoint.TotalDeaths) + "\n" +
+            LocalizedUi.Text("SaveSystem", "game.team", "team", string.Join(", ", names));
         if (available && !levelEnabled)
-            checkpointInfo.text += "\nEl nivel guardado está deshabilitado.";
+            checkpointInfo.text += "\n" + LocalizedUi.Text("SaveSystem", "game.level_disabled");
         else if (available && !checkpoint.TryGetNicknameKeys(out _))
-            checkpointInfo.text += "\nEl guardado contiene apodos repetidos.";
+            checkpointInfo.text += "\n" + LocalizedUi.Text("SaveSystem", "game.duplicate_names");
         else if (available && !rosterReady)
-            checkpointInfo.text += "\nSe requiere el equipo original completo y activo.";
+            checkpointInfo.text += "\n" + LocalizedUi.Text("SaveSystem", "game.team_required");
     }
     private void ShowAvatar(string id)
     {

@@ -74,7 +74,10 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
 
     private int levelIndex = -1;
     private float finalTime = -1f;
-    private string resultMessage = "";
+    private LevelResult displayedResult;
+    private bool displayedRecord;
+    private System.Func<string> renderStatus;
+    private float nextHudRefresh;
     private bool spawning;
     private bool initialized;
     private bool startTimeRequested;
@@ -98,6 +101,7 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
     void OnDestroy()
     {
         if (Instance == this) Instance = null;
+        UnityEngine.Localization.Settings.LocalizationSettings.SelectedLocaleChanged -= RefreshLanguage;
         if (PhotonManager.Instance != null) PhotonManager.Instance.OnStatus -= ShowStatus;
     }
 
@@ -119,7 +123,12 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
         // La escena local identifica este GameManager incluso si la Room todavía tiene el índice anterior.
         levelIndex = System.Array.IndexOf(NetKeys.LEVEL_SCENES, gameObject.scene.name);
         Debug.Log($"[Transicion] Escena iniciada: escena={gameObject.scene.name}, indiceLocal={levelIndex}, lvl={RoomProps.GetInt(NetKeys.LEVEL_KEY, -1)}, start={RoomProps.GetDouble(NetKeys.START_TIME_KEY, -1)}, Master={PhotonNetwork.MasterClient?.ActorNumber}.");
-        if (PhotonManager.Instance != null) PhotonManager.Instance.OnStatus += ShowStatus;
+        if (PhotonManager.Instance != null)
+        {
+            PhotonManager.Instance.OnStatus += ShowStatus;
+            renderStatus = PhotonManager.Instance.LastStatus;
+        }
+        UnityEngine.Localization.Settings.LocalizationSettings.SelectedLocaleChanged += RefreshLanguage;
         if (statusText != null) statusText.text = "";
         if (centerText != null) centerText.text = "";
 
@@ -346,14 +355,14 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
         {
             double pauseAt = TeamPauseAt;
             int seconds = Mathf.CeilToInt(Mathf.Max(0f, (float)(TeamWaitDeadline(pauseAt >= 0 ? pauseAt : localPauseObservedAt) - now)));
-            centerText.text = TeamWaitExpired ? PhotonManager.IncompleteGameNotice :
-                $"Se desconectó un compañero.\nEsperando reconexión: {seconds} s";
+            centerText.text = TeamWaitExpired ? LocalizedUi.Text("Gameplay", "team.insufficient") :
+                LocalizedUi.Text("Gameplay", "team.waiting", "seconds", seconds);
         }
         else if (centerText != null && !LevelFinished)
         {
-            if (startTime < 0) centerText.text = "Esperando al Master...";
+            if (startTime < 0) centerText.text = LocalizedUi.Text("Gameplay", "start.waiting_for_master");
             else if (gameplayNow < startTime) centerText.text = Mathf.CeilToInt((float)(startTime - gameplayNow)).ToString();
-            else if (gameplayNow < startTime + 1.0) centerText.text = "¡YA!";
+            else if (gameplayNow < startTime + 1.0) centerText.text = LocalizedUi.Text("Gameplay", "start.go");
             else centerText.text = "";
         }
         else if (IsFinalVictory)
@@ -368,15 +377,18 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
             timerText.text = FormatTime(elapsed);
         }
 
-        if (infoText != null)
+        if (infoText != null && Time.unscaledTime >= nextHudRefresh)
         {
-            string info = "Nivel " + (levelIndex + 1) + "   Muertes: " + RoomProps.GetInt(NetKeys.DEATHS_KEY, 0);
+            nextHudRefresh = Time.unscaledTime + 0.15f;
+            string info = LocalizedUi.Text("Common", "level.label", "level", levelIndex + 1) + "   " +
+                LocalizedUi.Text("Common", "stats.deaths", "deaths", RoomProps.GetInt(NetKeys.DEATHS_KEY, 0));
             if (LevelNetwork.Instance != null && LevelNetwork.Instance.KeysTotal > 0)
             {
-                info += "   Llaves: " + LevelNetwork.Instance.KeysCollected + "/" + LevelNetwork.Instance.KeysTotal;
+                info += "   " + LocalizedUi.Text("Gameplay", "hud.keys", "collected", LevelNetwork.Instance.KeysCollected,
+                    "total", LevelNetwork.Instance.KeysTotal);
             }
             float best = SaveSystem.BestTime(levelIndex);
-            if (best > 0f) info += "   Tu record: " + FormatTime(best);
+            if (best > 0f) info += "   " + LocalizedUi.Text("Results", "records.personal", "time", FormatTime(best));
             infoText.text = info;
         }
 
@@ -397,12 +409,31 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
     {
         int minutes = (int)(seconds / 60f);
         float rest = seconds - minutes * 60f;
-        return string.Format("{0:00}:{1:00.00}", minutes, rest);
+        return string.Format(LocalizedUi.FormatProvider, "{0:00}:{1:00.00}", minutes, rest);
     }
 
-    private void ShowStatus(string message)
+    private void ShowStatus(System.Func<string> render)
     {
-        if (statusText != null) statusText.text = PhotonNetwork.InRoom ? "" : message;
+        renderStatus = render;
+        if (statusText != null) statusText.text = PhotonNetwork.InRoom ? "" : (render?.Invoke() ?? "");
+    }
+
+    private void RefreshLanguage(UnityEngine.Localization.Locale locale)
+    {
+        ShowStatus(renderStatus);
+        nextHudRefresh = 0f;
+        displayedVictorySeconds = -1;
+        if (IsFinalVictory) UpdateFinalVictory(PhotonNetwork.Time);
+        else if (displayedResult != null) RenderLevelResult();
+    }
+
+    private void RenderLevelResult()
+    {
+        if (centerText == null) return;
+        centerText.text = LocalizedUi.Text("Results", "level.completed", "level", displayedResult.LevelIndex + 1) + "\n" +
+            LocalizedUi.Text("Common", "stats.time", "time", FormatTime(displayedResult.Time)) + "   " +
+            LocalizedUi.Text("Common", "stats.deaths", "deaths", displayedResult.Deaths);
+        if (displayedRecord) centerText.text += "\n" + LocalizedUi.Text("Results", "level.new_record");
     }
 
     // ------------------------------------------------------------------ Eventos de red
@@ -485,10 +516,9 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
         }
         else
         {
-            resultMessage = "¡NIVEL " + (result.LevelIndex + 1) + " COMPLETADO!\n" +
-                        "Tiempo: " + FormatTime(result.Time) + "   Muertes: " + result.Deaths +
-                        (isRecord ? "\n¡Nuevo record personal!" : "");
-            if (centerText != null) centerText.text = resultMessage;
+            displayedResult = result;
+            displayedRecord = isRecord;
+            RenderLevelResult();
         }
 
         Debug.Log($"[Transicion] Resultado confirmado: escena={gameObject.scene.name}, indiceLocal={levelIndex}, completado={completedLevelIndex}, destino={nextLevelIndex}, avance={advanceAt}, Master={PhotonNetwork.MasterClient?.ActorNumber}.");
@@ -502,13 +532,6 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
             if (player.gameObject.scene == gameObject.scene)
                 player.GetComponent<Rigidbody2D>().simulated = false;
         }
-
-        int levels = RoomProps.GetInt(NetKeys.MATCH_LEVELS_KEY, 0);
-        float time = (float)RoomProps.GetDouble(NetKeys.MATCH_TIME_KEY, 0);
-        int deaths = RoomProps.GetInt(NetKeys.MATCH_DEATHS_KEY, 0);
-        resultMessage = "<size=76>¡VICTORIA!</size>\n" +
-            "<size=40>¡Completaron la partida cooperativa!</size>\n\n" +
-            $"<size=36>Niveles completados: {levels}\nTiempo total: {FormatTime(time)}\nMuertes acumuladas: {deaths}</size>";
 
         if (centerText == null) return;
 
@@ -543,7 +566,15 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
         if (seconds == displayedVictorySeconds) return;
 
         displayedVictorySeconds = seconds;
-        centerText.text = resultMessage + $"\n\n<size=32>Regreso al lobby en {seconds} s</size>";
+        int levels = RoomProps.GetInt(NetKeys.MATCH_LEVELS_KEY, 0);
+        float time = (float)RoomProps.GetDouble(NetKeys.MATCH_TIME_KEY, 0);
+        int deaths = RoomProps.GetInt(NetKeys.MATCH_DEATHS_KEY, 0);
+        centerText.text = "<size=76>" + LocalizedUi.Text("Results", "victory.title") + "</size>\n" +
+            "<size=40>" + LocalizedUi.Text("Results", "victory.description") + "</size>\n\n<size=36>" +
+            LocalizedUi.Text("Results", "stats.levels_completed", "levels", levels) + "\n" +
+            LocalizedUi.Text("Results", "stats.total_time", "time", FormatTime(time)) + "\n" +
+            LocalizedUi.Text("Results", "stats.total_deaths", "deaths", deaths) + "</size>\n\n<size=32>" +
+            LocalizedUi.Text("Results", "victory.return_countdown", "seconds", seconds) + "</size>";
     }
 
     private void ScheduleAdvance()
@@ -587,7 +618,7 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
 
     public override void OnMasterClientSwitched(Player newMasterClient)
     {
-        if (chat != null) chat.AddSystemLine("Nuevo Master Client: " + newMasterClient.NickName);
+        if (chat != null) chat.AddSystemLine("chat.master_changed", newMasterClient.NickName);
 
         // Si el Master anterior se fue antes de terminar de armar el nivel, lo termina el nuevo.
         if (PhotonNetwork.IsMasterClient)
@@ -605,14 +636,14 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
     {
         RefreshTeamPause();
         if (chat == null) return;
-        if (otherPlayer.IsInactive) chat.AddSystemLine(otherPlayer.NickName + " perdio la conexion (puede volver).");
-        else chat.AddSystemLine(otherPlayer.NickName + " salio de la partida.");
+        if (otherPlayer.IsInactive) chat.AddSystemLine("chat.player_disconnected", otherPlayer.NickName);
+        else chat.AddSystemLine("chat.player_left", otherPlayer.NickName);
     }
 
     public override void OnPlayerEnteredRoom(Player newPlayer)
     {
         nextTeamStateRequest = 0f;
         RefreshTeamPause();
-        if (chat != null) chat.AddSystemLine(newPlayer.NickName + " volvio a la partida.");
+        if (chat != null) chat.AddSystemLine("chat.player_rejoined", newPlayer.NickName);
     }
 }

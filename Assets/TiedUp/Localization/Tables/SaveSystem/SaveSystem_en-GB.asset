@@ -1,0 +1,99 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e9620f8c34305754d8cc9a7e49e852d9, type: 3}
+  m_Name: SaveSystem_en-GB
+  m_EditorClassIdentifier: 
+  m_LocaleId:
+    m_Code: en-GB
+  m_SharedData: {fileID: 11400000, guid: 481cb3c8e9623ec45ac292d9e53eeb41, type: 2}
+  m_Metadata:
+    m_Items:
+    - rid: 5964110158594310216
+  m_TableData:
+  - m_Id: 325988352
+    m_Localized: New game
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376960
+    m_Localized: Continue game
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376961
+    m_Localized: Next saved game
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376962
+    m_Localized: "There\u2019s no saved game."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376963
+    m_Localized: This profile has no unfinished saved game.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376964
+    m_Localized: Completed saved game
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376965
+    m_Localized: Continue from level {level}
+    m_Metadata:
+      m_Items:
+      - rid: 5964110158594310216
+  - m_Id: 334376966
+    m_Localized: Save {index} of {total}
+    m_Metadata:
+      m_Items:
+      - rid: 5964110158594310216
+  - m_Id: 334376967
+    m_Localized: 'Team: {team}'
+    m_Metadata:
+      m_Items:
+      - rid: 5964110158594310216
+  - m_Id: 334376968
+    m_Localized: The full original team must be present and active.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376969
+    m_Localized: The saved level is disabled. The checkpoint is kept.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376970
+    m_Localized: The saved game contains duplicate nicknames.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376971
+    m_Localized: "Couldn\u2019t read the saved game."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376972
+    m_Localized: "Couldn\u2019t prepare the team for saving."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376973
+    m_Localized: "Couldn\u2019t continue the game. Try again."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376974
+    m_Localized: "Couldn\u2019t save the checkpoint. The last valid save was kept."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376975
+    m_Localized: "Couldn\u2019t save this profile. Check the previous save files."
+    m_Metadata:
+      m_Items: []
+  references:
+    version: 2
+    RefIds:
+    - rid: 5964110158594310216
+      type: {class: SmartFormatTag, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_Entries: 0530ee13000000000630ee13000000000730ee1300000000

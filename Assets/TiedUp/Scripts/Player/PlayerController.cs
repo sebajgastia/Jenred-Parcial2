@@ -153,6 +153,11 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
 
     // Color y nombre salen de datos que Photon ya sincroniza (Custom Player Properties y NickName),
     // asi que no hace falta mandar nada extra por la red.
+    public void ShowNamePlaceholder(string value)
+    {
+        if (nameLabel != null && photonView.Owner == null) nameLabel.text = value;
+    }
+
     private void RefreshIdentity()
     {
         if (photonView.Owner == null) return;

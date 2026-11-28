@@ -1,0 +1,101 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e9620f8c34305754d8cc9a7e49e852d9, type: 3}
+  m_Name: SaveSystem_pt-BR
+  m_EditorClassIdentifier: 
+  m_LocaleId:
+    m_Code: pt-BR
+  m_SharedData: {fileID: 11400000, guid: 481cb3c8e9623ec45ac292d9e53eeb41, type: 2}
+  m_Metadata:
+    m_Items:
+    - rid: 5964110158594310217
+  m_TableData:
+  - m_Id: 325988352
+    m_Localized: Nova partida
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376960
+    m_Localized: Continuar partida
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376961
+    m_Localized: Outro jogo salvo
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376962
+    m_Localized: "N\xE3o h\xE1 partida salva."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376963
+    m_Localized: "Este perfil n\xE3o tem partida salva em andamento."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376964
+    m_Localized: "Partida salva conclu\xEDda"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376965
+    m_Localized: Continuar a partir da fase {level}
+    m_Metadata:
+      m_Items:
+      - rid: 5964110158594310217
+  - m_Id: 334376966
+    m_Localized: Jogo salvo {index} de {total}
+    m_Metadata:
+      m_Items:
+      - rid: 5964110158594310217
+  - m_Id: 334376967
+    m_Localized: 'Equipe: {team}'
+    m_Metadata:
+      m_Items:
+      - rid: 5964110158594310217
+  - m_Id: 334376968
+    m_Localized: Toda a equipe original precisa estar presente e ativa.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376969
+    m_Localized: "A fase salva est\xE1 desativada. O checkpoint foi mantido."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376970
+    m_Localized: "O jogo salvo cont\xE9m apelidos repetidos."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376971
+    m_Localized: "N\xE3o foi poss\xEDvel ler a partida salva."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376972
+    m_Localized: "N\xE3o foi poss\xEDvel preparar a equipe para salvar a partida."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376973
+    m_Localized: "N\xE3o foi poss\xEDvel continuar a partida. Tente novamente."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376974
+    m_Localized: "N\xE3o foi poss\xEDvel salvar o checkpoint. O \xFAltimo jogo salvo
+      v\xE1lido foi mantido."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 334376975
+    m_Localized: "N\xE3o foi poss\xEDvel salvar este perfil. Confira os arquivos
+      de jogos salvos anteriores."
+    m_Metadata:
+      m_Items: []
+  references:
+    version: 2
+    RefIds:
+    - rid: 5964110158594310217
+      type: {class: SmartFormatTag, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_Entries: 0530ee13000000000630ee13000000000730ee1300000000
