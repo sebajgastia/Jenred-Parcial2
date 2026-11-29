@@ -192,7 +192,7 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
         if (!HasLocalControl)
             return;
 
-        bool canMove = !IsDead && (GameManager.Instance == null || GameManager.Instance.CanMove);
+        bool canMove = !IsDead && !ChatUI.IsTyping && (GameManager.Instance == null || GameManager.Instance.CanMove);
 
         if (!canMove)
         {

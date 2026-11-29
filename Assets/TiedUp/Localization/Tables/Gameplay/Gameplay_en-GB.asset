@@ -20,7 +20,7 @@ MonoBehaviour:
     - rid: 5964110158594310208
   m_TableData:
   - m_Id: 309211136
-    m_Localized: "A / D or arrow keys: move \xB7 Space / W: jump\nF3: lag simulator \xB7 Esc: leave"
+    m_Localized: "A / D or arrow keys: move \xB7 Space / W: jump\nEnter: chat \xB7 F3: lag simulator \xB7 Esc: leave"
     m_Metadata:
       m_Items: []
   - m_Id: 317599744

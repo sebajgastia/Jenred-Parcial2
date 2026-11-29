@@ -27,6 +27,9 @@ public static class NetKeys
     // clave de la Player Property con el slot de cada jugador
     public const string SLOT_KEY = "slot";
 
+    // codigo del evento del chat
+    public const byte ChatMessageEventCode = 1;
+
     // codigo del evento que hace reaparecer a todos
     public const byte RespawnAllEventCode = 2;
 

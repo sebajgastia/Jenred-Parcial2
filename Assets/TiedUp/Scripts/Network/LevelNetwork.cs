@@ -57,6 +57,9 @@ public class LevelNetwork : MonoBehaviourPunCallbacks
         if (Instance == this) Instance = null;
     }
 
+    // 0.6s era muy justo con la latencia, dos jugadores casi nunca llegaban a tiempo
+    private const float MinSimultaneousWindow = 1.5f;
+
     private void InitMasterState()
     {
         masterDoorsMask = RoomProps.GetInt(NetKeys.DOORS_KEY, 0);
@@ -184,7 +187,7 @@ public class LevelNetwork : MonoBehaviourPunCallbacks
                 {
                     open = RoomProps.IsBitSet(masterDoorsMask, door.id);
 
-                    if (!open && all && (latest - earliest) <= door.simultaneousWindow) open = true;
+                    if (!open && all && (latest - earliest) <= Mathf.Max(door.simultaneousWindow, MinSimultaneousWindow)) open = true;
                 }
                 else
                 {

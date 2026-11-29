@@ -20,7 +20,7 @@ MonoBehaviour:
     - rid: 5964110158594310209
   m_TableData:
   - m_Id: 309211136
-    m_Localized: "A / D ou setas: mover \xB7 Espa\xE7o / W: pular\nF3: simulador de lag \xB7 Esc: sair"
+    m_Localized: "A / D ou setas: mover \xB7 Espa\xE7o / W: pular\nEnter: chat \xB7 F3: simulador de lag \xB7 Esc: sair"
     m_Metadata:
       m_Items: []
   - m_Id: 317599744

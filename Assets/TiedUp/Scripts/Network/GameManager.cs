@@ -33,6 +33,7 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
     public Text infoText;
     public Text centerText;
     public Text statusText;
+    public ChatUI chat;
 
     public bool LevelFinished { get; private set; }
     public bool IsFinalVictory => LevelFinished && nextLevelIndex == -1;
@@ -371,7 +372,7 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
             infoText.text = info;
         }
 
-        if (Input.GetKeyDown(KeyCode.Escape) && PhotonManager.Instance != null)
+        if (Input.GetKeyDown(KeyCode.Escape) && !ChatUI.IsTyping && PhotonManager.Instance != null)
         {
             PhotonManager.Instance.LeaveRoom();
         }
@@ -588,6 +589,7 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
     // el nuevo master sigue con lo que hacia el anterior
     public override void OnMasterClientSwitched(Player newMasterClient)
     {
+        if (chat != null) chat.AddSystemLine("chat.master_changed", newMasterClient.NickName);
         if (PhotonNetwork.IsMasterClient)
         {
             nextTeamStateRequest = 0f;
@@ -601,11 +603,13 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
 
     public override void OnPlayerLeftRoom(Player otherPlayer)
     {
+        if (chat != null) chat.AddSystemLine(otherPlayer.IsInactive ? "chat.player_disconnected" : "chat.player_left", otherPlayer.NickName);
         RefreshTeamPause();
     }
 
     public override void OnPlayerEnteredRoom(Player newPlayer)
     {
+        if (chat != null) chat.AddSystemLine("chat.player_rejoined", newPlayer.NickName);
         nextTeamStateRequest = 0f;
         RefreshTeamPause();
     }
