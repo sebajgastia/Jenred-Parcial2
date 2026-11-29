@@ -61,7 +61,7 @@ public static class RoomProps
         return count;
     }
 
-    // sirve para las mascaras de niveles (liveops)
+    // sirve para la mascara de niveles completados
     public static bool IsBitSet(int mask, int bit)
     {
         return (mask & (1 << bit)) != 0;

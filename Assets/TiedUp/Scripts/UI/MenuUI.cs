@@ -86,6 +86,7 @@ public class MenuUI : MonoBehaviour
         RefreshSaveInfo();
         ShowCurrentPanel();
         LocalizationSettings.SelectedLocaleChanged += RefreshLanguage;
+        LiveOpsManager.OnLevelsUpdated += RefreshRoom;
         StartCoroutine(RefreshAfterLocalization());
     }
 
@@ -107,6 +108,7 @@ public class MenuUI : MonoBehaviour
     void OnDestroy()
     {
         LocalizationSettings.SelectedLocaleChanged -= RefreshLanguage;
+        LiveOpsManager.OnLevelsUpdated -= RefreshRoom;
         if (photon == null) return;
         photon.OnLobbyReady -= ShowCurrentPanel;
         photon.OnRoom -= ShowCurrentPanel;
@@ -262,7 +264,6 @@ public class MenuUI : MonoBehaviour
                 availability.Add(LocalizedUi.Text("Lobby", key, "level", i + 1));
             }
             levelsText.text = LocalizedUi.Text("Lobby", "liveops.title") + " · " + string.Join("  ", availability);
-            if (PhotonNetwork.IsMasterClient) levelsText.text += "\n" + LocalizedUi.Text("Lobby", "liveops.controls");
         }
 
         if (startButton != null)

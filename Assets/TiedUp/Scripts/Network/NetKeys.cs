@@ -12,7 +12,6 @@ public static class NetKeys
     public const string BUTTONS_KEY = "btns";
     public const string KEYS_KEY = "keys";
     public const string DEATHS_KEY = "deaths";
-    public const string LEVEL_MASK_KEY = "lvlMask";
     public const string LEVEL_RESULT_KEY = "levelResult";
     public const string ADVANCE_AT_KEY = "advanceAt";
     public const string TEAM_PAUSE_AT_KEY = "teamPauseAt";

@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 469c24fdb3bd6431b92cc1465bd9166b, type: 3}
+  m_Name: RemoteConfigDataStoreAsset
+  m_EditorClassIdentifier: 
+  _rsKeyList: "[\r\n  {\r\n    \"metadata\": {\r\n      \"entityId\": \"927472a3-86d3-44a5-9cfc-427320f24f0f\"\r\n   
+    },\r\n    \"rs\": {\r\n      \"key\": \"Level1_enabled\",\r\n      \"type\":
+    \"bool\",\r\n      \"value\": true\r\n    }\r\n  },\r\n  {\r\n    \"metadata\":
+    {\r\n      \"entityId\": \"cb6388cc-6524-44a7-a7e2-a800c53b7ca8\"\r\n    },\r\n   
+    \"rs\": {\r\n      \"key\": \"Level2_enabled\",\r\n      \"type\": \"bool\",\r\n     
+    \"value\": true\r\n    }\r\n  }\r\n]"
+  _rsLastCachedKeyList: "[\r\n  {\r\n    \"metadata\": {\r\n      \"entityId\": \"927472a3-86d3-44a5-9cfc-427320f24f0f\"\r\n   
+    },\r\n    \"rs\": {\r\n      \"key\": \"Level1_enabled\",\r\n      \"type\":
+    \"bool\",\r\n      \"value\": true\r\n    }\r\n  },\r\n  {\r\n    \"metadata\":
+    {\r\n      \"entityId\": \"cb6388cc-6524-44a7-a7e2-a800c53b7ca8\"\r\n    },\r\n   
+    \"rs\": {\r\n      \"key\": \"Level2_enabled\",\r\n      \"type\": \"bool\",\r\n     
+    \"value\": true\r\n    }\r\n  }\r\n]"
+  _environments: "[\r\n  {\r\n    \"projectId\": \"705a3c46-9df1-424d-989e-34c98b15292b\",\r\n   
+    \"name\": \"production\",\r\n    \"id\": \"f7e4285b-3646-46b2-ab65-4da7f1b78ae5\",\r\n   
+    \"isDefault\": true,\r\n    \"createdAt\": \"2026-11-17T00:17:26Z\",\r\n    \"updatedAt\":
+    \"2026-11-17T00:17:26Z\"\r\n  },\r\n  {\r\n    \"projectId\": \"705a3c46-9df1-424d-989e-34c98b15292b\",\r\n   
+    \"name\": \"development\",\r\n    \"id\": \"dec60540-f4c6-4160-b372-f4b7052d5abc\",\r\n   
+    \"isDefault\": false,\r\n    \"createdAt\": \"2026-11-29T18:58:59Z\",\r\n   
+    \"updatedAt\": \"2026-11-29T18:58:59Z\"\r\n  }\r\n]"

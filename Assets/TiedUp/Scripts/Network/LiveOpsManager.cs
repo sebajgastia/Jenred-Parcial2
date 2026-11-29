@@ -1,131 +1,78 @@
-using Photon.Pun;
-using UnityEngine;
-#if TIEDUP_REMOTE_CONFIG
-using System.Threading.Tasks;
+using System;
 using Unity.Services.Authentication;
 using Unity.Services.Core;
 using Unity.Services.RemoteConfig;
-#endif
+using UnityEngine;
 
-// el master habilita o deshabilita niveles (Remote Config o F5/F6)
+// habilita o deshabilita niveles segun los flags de Remote Config (Level1_enabled, Level2_enabled)
 public class LiveOpsManager : MonoBehaviour
 {
-    [Tooltip("Cada cuantos segundos el Master vuelve a pedir la config remota.")]
+    [Tooltip("Cada cuantos segundos se vuelve a pedir la config remota.")]
     public float fetchInterval = 20f;
 
-    private float nextFetch;
+    // avisa a la UI que llegaron los flags
+    public static event Action OnLevelsUpdated;
 
-#if TIEDUP_REMOTE_CONFIG
-    public struct userAttributes { }
-    public struct appAttributes { }
-    private bool remoteReady;
+    // un bool por nivel, arrancan todos habilitados por si falla la conexion
+    private static readonly bool[] levelEnabled = AllEnabled();
 
+    // Remote Config pide estos structs aunque no mandemos atributos
+    private struct UserAttributes { }
+    private struct AppAttributes { }
+
+    // inicia los servicios de Unity, hace login anonimo y pide los flags cada fetchInterval
     private async void Start()
     {
         try
         {
-            await InitializeRemoteConfigAsync();
-            RemoteConfigService.Instance.FetchCompleted += ApplyRemoteConfig;
-            remoteReady = true;
+            await UnityServices.InitializeAsync();
+            if (!AuthenticationService.Instance.IsSignedIn)
+            {
+                await AuthenticationService.Instance.SignInAnonymouslyAsync();
+            }
+            InvokeRepeating(nameof(FetchLevels), 0f, fetchInterval);
         }
-        catch (System.Exception e)
+        catch (Exception e)
         {
             Debug.LogWarning("Remote Config no disponible: " + e.Message);
         }
     }
 
-    private async Task InitializeRemoteConfigAsync()
+    // baja los flags y guarda el valor de cada nivel
+    private async void FetchLevels()
     {
-        await UnityServices.InitializeAsync();
-        if (!AuthenticationService.Instance.IsSignedIn)
+        await RemoteConfigService.Instance.FetchConfigsAsync(new UserAttributes(), new AppAttributes());
+
+        RuntimeConfig config = RemoteConfigService.Instance.appConfig;
+        for (int i = 0; i < levelEnabled.Length; i++)
         {
-            await AuthenticationService.Instance.SignInAnonymouslyAsync();
+            // el flag se llama como la escena: "Level1" -> "Level1_enabled"
+            string flag = NetKeys.LEVEL_SCENES[i] + "_enabled";
+            levelEnabled[i] = config.GetBool(flag, true);
+            Debug.Log("Remote Config (" + config.origin + "): " + flag + " = " + levelEnabled[i]);
         }
-    }
-
-    private void ApplyRemoteConfig(ConfigResponse response)
-    {
-        if (!PhotonNetwork.InRoom || !PhotonNetwork.IsMasterClient) return;
-
-        string enabled = RemoteConfigService.Instance.appConfig.GetString("enabled_levels", "");
-        if (string.IsNullOrEmpty(enabled)) return;
-
-        int mask = 0;
-        foreach (string part in enabled.Split(','))
-        {
-            int number;
-            if (int.TryParse(part.Trim(), out number) && number >= 1 && number <= NetKeys.LEVEL_SCENES.Length)
-            {
-                mask |= 1 << (number - 1);
-            }
-        }
-        SetMask(mask);
-    }
-#endif
-
-    void Update()
-    {
-        if (!PhotonNetwork.InRoom || !PhotonNetwork.IsMasterClient) return;
-
-#if TIEDUP_REMOTE_CONFIG
-        if (remoteReady && Time.unscaledTime >= nextFetch)
-        {
-            nextFetch = Time.unscaledTime + fetchInterval;
-            RemoteConfigService.Instance.FetchConfigs(new userAttributes(), new appAttributes());
-        }
-#endif
-
-        if (Input.GetKeyDown(KeyCode.F5)) ToggleLevel(0);
-        if (Input.GetKeyDown(KeyCode.F6)) ToggleLevel(1);
-    }
-
-    // prueba rapida: F5 y F6 prenden o apagan niveles
-    private void ToggleLevel(int levelIndex)
-    {
-        if (levelIndex >= NetKeys.LEVEL_SCENES.Length) return;
-        SetMask(CurrentMask() ^ (1 << levelIndex));
-    }
-
-    // la mascara se guarda en la Room Property
-    private static void SetMask(int mask)
-    {
-        if (mask == CurrentMask()) return;
-        RoomProps.Set(NetKeys.LEVEL_MASK_KEY, mask);
-    }
-
-    public static int AllLevelsMask()
-    {
-        return (1 << NetKeys.LEVEL_SCENES.Length) - 1;
-    }
-
-    public static int CurrentMask()
-    {
-        return RoomProps.GetInt(NetKeys.LEVEL_MASK_KEY, AllLevelsMask());
+        OnLevelsUpdated?.Invoke();
     }
 
     public static bool IsLevelEnabled(int levelIndex)
     {
-        return RoomProps.IsBitSet(CurrentMask(), levelIndex);
+        return levelEnabled[levelIndex];
     }
 
     // siguiente nivel habilitado, -1 si no hay
     public static int NextEnabledLevel(int afterIndex)
     {
-        for (int i = afterIndex + 1; i < NetKeys.LEVEL_SCENES.Length; i++)
+        for (int i = afterIndex + 1; i < levelEnabled.Length; i++)
         {
-            if (IsLevelEnabled(i)) return i;
+            if (levelEnabled[i]) return i;
         }
         return -1;
     }
 
-    public static string Describe(int mask)
+    private static bool[] AllEnabled()
     {
-        string text = "";
-        for (int i = 0; i < NetKeys.LEVEL_SCENES.Length; i++)
-        {
-            bool on = RoomProps.IsBitSet(mask, i);
-            text += "Nivel " + (i + 1) + (on ? " [ON]  " : " [OFF]  ");
-        }
-        return text.Trim();
+        bool[] levels = new bool[NetKeys.LEVEL_SCENES.Length];
+        for (int i = 0; i < levels.Length; i++) levels[i] = true;
+        return levels;
     }
 }

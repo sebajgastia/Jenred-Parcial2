@@ -134,8 +134,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         roomOptions.BroadcastPropsChangeToAll = true;
         roomOptions.CustomRoomProperties = new Hashtable
         {
-            { NetKeys.LEVEL_KEY, -1 },
-            { NetKeys.LEVEL_MASK_KEY, LiveOpsManager.AllLevelsMask() }
+            { NetKeys.LEVEL_KEY, -1 }
         };
 
         if (automaticName) roomOptions.CustomRoomProperties[AutomaticRoomHostKey] = PhotonNetwork.NickName;

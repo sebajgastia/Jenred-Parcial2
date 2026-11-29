@@ -27,7 +27,6 @@ Si reconstruís el proyecto con el menú, las escenas y prefabs generados se reh
 | Enter | Chat |
 | Esc | Salir de la partida |
 | F3 | Simulador de lag de Photon |
-| F5 / F6 (solo Master) | LiveOps manual: habilitar / deshabilitar nivel 1 / 2 |
 | F9 (solo Master, Editor o build de desarrollo) | Saltear nivel |
 
 ## 3. Qué viaja por la red y quién decide
@@ -47,7 +46,7 @@ Si reconstruís el proyecto con el menú, las escenas y prefabs generados se reh
 | Bloque movible | Sí, continuo | Quien lo controla | Room Object + Ownership Transfer (Request) + extrapolación |
 | Inicio del nivel / timer | Solo el momento de inicio | MasterClient | Room Property `start` (PhotonNetwork.Time); el contador se calcula local |
 | Nivel completado | Sí | MasterClient | RaiseEvent con tipo personalizado `LevelResult` |
-| Niveles habilitados (LiveOps) | Sí | MasterClient | Room Property `lvlMask` (Remote Config o F5/F6) |
+| Niveles habilitados (LiveOps) | No pasa por Photon | Remote Config; el MasterClient decide con sus valores | Cada cliente baja los flags `Level1_enabled` y `Level2_enabled` |
 | Chat | Sí | Cada cliente | RaiseEvent con timestamp de servidor |
 | Récords, nickname guardado | No | Local | JSON (Newtonsoft) + XOR en disco |
 | Nombre al azar | No pasa por Photon | Local | UnityWebRequest a la PokeAPI |
@@ -81,5 +80,4 @@ Si reconstruís el proyecto con el menú, las escenas y prefabs generados se reh
 
 - Probar y ajustar los niveles jugando (saltos, largo de soga, tiempos de las plataformas).
 - Reemplazar los sprites provisorios por los assets finales.
-- Remote Config real: instalar el paquete, linkear el proyecto y agregar el define `TIEDUP_REMOTE_CONFIG`.
 - Opcionales de la idea que faltan: Photon Voice y localización.
