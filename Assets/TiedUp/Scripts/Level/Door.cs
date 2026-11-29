@@ -2,14 +2,14 @@ using UnityEngine;
 
 public enum DoorMode
 {
-    // Abierta mientras los botones esten presionados.
+    // abierta mientras alguien mantenga el boton
     Hold,
-    // Se abre para siempre si TODOS los botones se aprietan casi al mismo tiempo.
+
+    // se abre si los botones se pisan casi a la vez
     Simultaneous
 }
 
-// Puerta activable. No decide nada por si misma: el MasterClient resuelve si esta abierta
-// (LevelNetwork) y todos aplican el resultado que llega por Custom Room Property.
+// la puerta la decide el master, aca solo se muestra
 public class Door : MonoBehaviour
 {
     [Tooltip("Identificador unico de la puerta dentro del nivel (0, 1, 2...).")]
@@ -29,6 +29,7 @@ public class Door : MonoBehaviour
 
     public void SetOpen(bool open)
     {
+        // abierta: sin collider y semitransparente
         IsOpen = open;
         if (blocker != null) blocker.enabled = !open;
         if (visual != null)

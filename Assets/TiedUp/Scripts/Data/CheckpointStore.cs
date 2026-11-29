@@ -12,6 +12,7 @@ public class CheckpointPlayer
 }
 
 [Serializable]
+// estado guardado de una partida en equipo
 public class MatchCheckpoint
 {
     public const int CurrentVersion = 1;
@@ -37,6 +38,7 @@ public class MatchCheckpoint
         }
     }
 
+    // revisa que el archivo no este adulterado
     public bool IsValid()
     {
         if (Version != CurrentVersion || !Guid.TryParseExact(MatchId, "N", out _) ||
@@ -66,10 +68,12 @@ public class MatchCheckpoint
     }
 }
 
+// guarda y lista los checkpoints de partida
 public static class CheckpointStore
 {
     private static string CheckpointFolder => Path.Combine(SaveSystem.StoragePath, "checkpoints");
 
+    // importa checkpoints de versiones anteriores
     public static void ImportLegacy(string sourceFolder, string targetFolder)
     {
         ImportCheckpoint(Path.Combine(sourceFolder, "tiedup_checkpoint.dat"), targetFolder);
@@ -101,6 +105,7 @@ public static class CheckpointStore
         }
     }
 
+    // lista los guardados, el mas nuevo primero
     public static List<MatchCheckpoint> LoadAvailable(out bool unreadable)
     {
         var checkpoints = new List<MatchCheckpoint>();
@@ -141,6 +146,7 @@ public static class CheckpointStore
         }
     }
 
+    // guarda solo si el checkpoint es valido
     public static bool TrySave(MatchCheckpoint checkpoint)
     {
         if (!checkpoint.IsValid()) return false;

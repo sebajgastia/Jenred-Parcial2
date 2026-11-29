@@ -1,10 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// Boton de presion.
-//  - Quien inicia: el dueño del avatar que lo pisa (detecta SU trigger de forma local).
-//  - Quien decide: el MasterClient (recibe el aviso por RPC y resuelve las puertas).
-//  - Como se enteran todos: Custom Room Property con la mascara de botones presionados.
+// cada cliente avisa si SU jugador lo pisa, el master decide que pasa con la puerta
 public class PressureButton : MonoBehaviour
 {
     [Tooltip("Identificador unico del boton dentro del nivel (0, 1, 2...).")]
@@ -16,7 +13,7 @@ public class PressureButton : MonoBehaviour
 
     public static readonly List<PressureButton> All = new List<PressureButton>();
 
-    private bool localPressing; // mi avatar esta arriba del boton?
+    private bool localPressing;
     private bool pressedVisual;
     private Color baseColor = Color.white;
 
@@ -60,8 +57,7 @@ public class PressureButton : MonoBehaviour
         if (LevelNetwork.Instance != null) LevelNetwork.Instance.ReportButton(id, false);
     }
 
-    // Cuando cambia el MasterClient, el nuevo no sabe quien estaba pisando que:
-    // cada cliente le vuelve a mandar su estado ("replicar la informacion es mejor que perderla").
+    // despues de un cambio de master se vuelve a informar
     public static void ResendLocalState()
     {
         if (LevelNetwork.Instance == null) return;
@@ -71,7 +67,7 @@ public class PressureButton : MonoBehaviour
         }
     }
 
-    // Al reaparecer soltamos todo lo que estabamos pisando.
+    // suelta el boton (por ejemplo cuando el jugador muere)
     public static void ForceReleaseLocal()
     {
         for (int i = 0; i < All.Count; i++)
@@ -82,7 +78,7 @@ public class PressureButton : MonoBehaviour
         }
     }
 
-    // Visual que aplican TODOS a partir de la Room Property.
+    // solo cambia el aspecto
     public void SetPressedVisual(bool pressed)
     {
         pressedVisual = pressed;

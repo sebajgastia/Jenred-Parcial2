@@ -4,7 +4,7 @@ using System.Globalization;
 using UnityEngine.Localization.Settings;
 using UnityEngine.ResourceManagement.AsyncOperations;
 
-// Presentation only. String tables and fallback are provided by Unity Localization.
+// busca un texto en la tabla de idiomas
 internal static class LocalizedUi
 {
     public static IFormatProvider FormatProvider
@@ -18,6 +18,7 @@ internal static class LocalizedUi
         }
     }
 
+    // los argumentos van de a pares: nombre, valor
     public static string Text(string table, string key, params object[] namedArguments)
     {
         var initialization = LocalizationSettings.InitializationOperation;

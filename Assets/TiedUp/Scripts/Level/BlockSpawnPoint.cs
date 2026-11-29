@@ -1,6 +1,6 @@
 using UnityEngine;
 
-// Marca donde el MasterClient crea un bloque movible con PhotonNetwork.InstantiateRoomObject.
+// lugar donde el master crea un bloque movible
 public class BlockSpawnPoint : MonoBehaviour
 {
     void OnDrawGizmos()

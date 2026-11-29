@@ -1,6 +1,6 @@
 using UnityEngine;
 
-// Camara local: sigue el punto medio del equipo. No se sincroniza.
+// la camara sigue el centro de los jugadores vivos
 public class CameraFollow : MonoBehaviour
 {
     public float smoothTime = 0.25f;
@@ -20,6 +20,7 @@ public class CameraFollow : MonoBehaviour
             sum += (Vector2)p.transform.position;
             count++;
         }
+        // sin jugadores vivos no se mueve
         if (count == 0) return;
 
         Vector2 center = sum / count + offset;

@@ -7,9 +7,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using Hashtable = ExitGames.Client.Photon.Hashtable;
 
-// PhotonManager: se encarga de TODA la conexion (clases "Primeros pasos en Photon" y "Rooms").
-//   Master Server -> Lobby -> Room -> escena de juego sincronizada.
-// Vive durante todo el juego (DontDestroyOnLoad) y avisa a la UI por medio de eventos.
+// conexion con Photon: lobby, salas, cambio de escena y reconexion
 public class PhotonManager : MonoBehaviourPunCallbacks
 {
     public static PhotonManager Instance { get; private set; }
@@ -24,7 +22,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
     public int maxRejoinAttempts = 5;
     public float secondsBetweenRejoinAttempts = 2f;
 
-    // Eventos para la UI (misma idea que el PhotonManager.Instance.OnRoom del profesor)
+    // eventos para que la UI se entere de los cambios
     public event Action OnLobbyReady;
     public event Action OnRoom;
     public event Action OnRoomLeft;
@@ -33,7 +31,6 @@ public class PhotonManager : MonoBehaviourPunCallbacks
     public event Action OnRoomPropsChanged;
     public event Action<Func<string>> OnStatus;
 
-    // OnRoomListUpdate solo manda las salas que CAMBIARON, asi que guardamos la lista completa.
     private readonly Dictionary<string, RoomInfo> cachedRoomList = new Dictionary<string, RoomInfo>();
     public Dictionary<string, RoomInfo> CachedRoomList { get { return cachedRoomList; } }
 
@@ -53,21 +50,20 @@ public class PhotonManager : MonoBehaviourPunCallbacks
     {
         if (Instance != null && Instance != this)
         {
-            // Al volver al menu la escena trae otro PhotonManager: nos quedamos con el original.
             Destroy(gameObject);
             return;
         }
 
         Instance = this;
+        // este objeto pasa de escena en escena
         DontDestroyOnLoad(gameObject);
 
-        // Registramos el tipo personalizado al inicio de la conexion
         LevelResult.Register();
 
-        // Todos los actores cargan la escena en la que esta parado el MasterClient
+        // el master cambia de escena y todos lo siguen
         PhotonNetwork.AutomaticallySyncScene = true;
 
-        // Send Rate / Serialization Rate (clase Red-Lag): cuantas veces por segundo enviamos paquetes
+        // 30 envios por segundo, 20 para OnPhotonSerializeView
         PhotonNetwork.SendRate = 30;
         PhotonNetwork.SerializationRate = 20;
 
@@ -76,22 +72,20 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         if (!PhotonNetwork.IsConnected)
         {
             SetStatus("Network", "connection.connecting");
-            // Cada proceso tiene su identidad de conexión, independiente del apodo y del archivo.
-            // PUN conserva esta identidad durante el rejoin de la sesión.
+
             if (PhotonNetwork.AuthValues == null)
+                // id propio para poder reconectarse a la misma sala
                 PhotonNetwork.AuthValues = new AuthenticationValues(Guid.NewGuid().ToString("N"));
             PhotonNetwork.GameVersion = "6";
             PhotonNetwork.ConnectUsingSettings();
         }
     }
 
-    // ------------------------------------------------------------------ Conexion
-
     public override void OnConnectedToMaster()
     {
         Debug.Log("Connected to Server");
 
-        if (IsRejoining) return; // ReconnectAndRejoin se encarga de volver a la sala
+        if (IsRejoining) return;
 
         SetStatus("Network", "connection.joining_lobby");
         PhotonNetwork.JoinLobby();
@@ -105,6 +99,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         if (OnLobbyReady != null) OnLobbyReady();
     }
 
+    // la lista de salas llega por partes, se guarda en un diccionario
     public override void OnRoomListUpdate(List<RoomInfo> roomList)
     {
         print("Room List: " + roomList.Count);
@@ -127,15 +122,14 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         }
     }
 
-    // ------------------------------------------------------------------ Rooms
-
+    // opciones de la sala: maximo de jugadores y PlayerTtl para la reconexion
     private RoomOptions BuildRoomOptions(bool automaticName)
     {
         RoomOptions roomOptions = new RoomOptions();
         roomOptions.IsVisible = true;
         roomOptions.IsOpen = true;
         roomOptions.MaxPlayers = NetKeys.MAX_PLAYERS;
-        roomOptions.PlayerTtl = playerTtl;       // > 0 para permitir Soft Disconnect + ReconnectAndRejoin
+        roomOptions.PlayerTtl = playerTtl;
         roomOptions.EmptyRoomTtl = emptyRoomTtl;
         roomOptions.BroadcastPropsChangeToAll = true;
         roomOptions.CustomRoomProperties = new Hashtable
@@ -143,7 +137,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
             { NetKeys.LEVEL_KEY, -1 },
             { NetKeys.LEVEL_MASK_KEY, LiveOpsManager.AllLevelsMask() }
         };
-        // Propiedades que se ven desde el lobby (sin entrar a la sala)
+
         if (automaticName) roomOptions.CustomRoomProperties[AutomaticRoomHostKey] = PhotonNetwork.NickName;
         roomOptions.CustomRoomPropertiesForLobby = new[] { NetKeys.LEVEL_KEY, AutomaticRoomHostKey };
         return roomOptions;
@@ -169,6 +163,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
     {
         if (!PhotonNetwork.IsConnectedAndReady) return;
         SetStatus("Network", "room.searching");
+        // entra a una sala al azar o crea una
         PhotonNetwork.JoinRandomOrCreateRoom(roomName: "Sala de " + PhotonNetwork.NickName, roomOptions: BuildRoomOptions(true));
     }
 
@@ -187,7 +182,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
     private bool TryLeaveRoom()
     {
         if (!PhotonNetwork.InRoom || leavingOnPurpose) return false;
-        // Salimos de esta Room conservando el flujo normal al Master Server y al lobby.
+
         leavingOnPurpose = PhotonNetwork.LeaveRoom(false);
         return leavingOnPurpose;
     }
@@ -195,7 +190,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
     public void SetNickname(string nickname)
     {
         nickname = (nickname ?? "").Trim();
-        // El perfil queda fijo desde que empieza la unión hasta salir de la Room.
+
         if (nickname.Length == 0 || !PhotonNetwork.InLobby) return;
         bool saved = SaveSystem.SelectNickname(nickname);
         PhotonNetwork.NickName = nickname;
@@ -235,7 +230,6 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         pendingInitialCheckpoint = null;
         if (OnRoomLeft != null) OnRoomLeft();
 
-        // Si salimos a proposito desde un nivel, volvemos al menu de forma local.
         if (leavingOnPurpose && SceneManager.GetActiveScene().name != NetKeys.MENU_SCENE)
         {
             SceneManager.LoadScene(NetKeys.MENU_SCENE);
@@ -252,7 +246,6 @@ public class PhotonManager : MonoBehaviourPunCallbacks
     {
         if (IsRejoining)
         {
-            // La sala ya no existe o se vencio nuestro PlayerTtl: Hard Disconnect.
             Debug.LogWarning("Rejoin failed: " + returnCode + " " + message);
             GiveUpRejoin("connection.rejoin_failed");
             return;
@@ -286,6 +279,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         if (OnPlayersChanged != null) OnPlayersChanged();
     }
 
+    // no se permiten nicknames repetidos (se usan para guardar la partida)
     private bool RejectDuplicateLocalNickname()
     {
         if (!PhotonNetwork.InRoom || RoomProps.GetInt(NetKeys.LEVEL_KEY, -1) != -1) return false;
@@ -293,7 +287,6 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         string localName = SaveSystem.SaveNicknameKey(local.NickName);
         foreach (Player player in PhotonNetwork.PlayerList)
         {
-            // El actor que entró primero conserva el apodo, incluso si tiene una plaza reservada.
             if (player.ActorNumber >= local.ActorNumber ||
                 !string.Equals(SaveSystem.SaveNicknameKey(player.NickName), localName, StringComparison.OrdinalIgnoreCase)) continue;
             if (TryLeaveRoom())
@@ -306,6 +299,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         return false;
     }
 
+    // si cambia el nivel, el master carga la escena
     public override void OnRoomPropertiesUpdate(Hashtable propertiesThatChanged)
     {
         if (propertiesThatChanged.ContainsKey(NetKeys.LEVEL_RESULT_KEY)) SaveConfirmedCheckpoint();
@@ -313,6 +307,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         if (OnRoomPropsChanged != null) OnRoomPropsChanged();
     }
 
+    // si se va el master, otro toma su lugar
     public override void OnMasterClientSwitched(Player newMasterClient)
     {
         if (!PhotonNetwork.IsMasterClient)
@@ -321,18 +316,13 @@ public class PhotonManager : MonoBehaviourPunCallbacks
             pendingInitialCheckpoint = null;
         }
         else LoadConfirmedTransition();
-        // Photon NO migra informacion al nuevo Master: lo que importa esta en Custom Properties,
-        // asi que el nuevo Master solo tiene que seguir trabajando con lo que ya esta guardado.
+
         Debug.Log("Nuevo Master Client: " + newMasterClient.NickName);
         AssignSlots();
         if (OnPlayersChanged != null) OnPlayersChanged();
     }
 
-    // ------------------------------------------------------------------ Slots (color / lugar)
-
-    // El MasterClient es la unica autoridad que reparte los lugares, asi nunca hay dos
-    // jugadores con el mismo color. El resultado se guarda en Custom Player Properties,
-    // que viven en el servidor de Photon y todos reciben.
+    // el master le da a cada jugador un slot (color) libre
     private void AssignSlots()
     {
         if (!PhotonNetwork.InRoom || !PhotonNetwork.IsMasterClient) return;
@@ -347,7 +337,6 @@ public class PhotonManager : MonoBehaviourPunCallbacks
             int slot = -1;
             if (p.CustomProperties.TryGetValue(NetKeys.SLOT_KEY, out value) && value is int) slot = (int)value;
 
-            // Un slot es valido si esta dentro de 0..cantidad-1 y nadie mas lo tiene.
             if (slot >= 0 && slot < players.Length && slot < NetKeys.MAX_PLAYERS && !used[slot]) used[slot] = true;
             else pending.Add(p);
         }
@@ -364,8 +353,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         }
     }
 
-    // ------------------------------------------------------------------ Flujo de partida (solo Master)
-
+    // solo el master empieza la partida
     public void StartGame()
     {
         if (!CanStartFromMenu()) return;
@@ -399,6 +387,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
             SetStatus("Network", "game.start_failed");
     }
 
+    // hacen falta jugadores minimos y nicknames distintos
     private bool CanStartFromMenu()
     {
         if (!PhotonNetwork.InRoom || !PhotonNetwork.IsMasterClient || IsTransitionPending ||
@@ -467,6 +456,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         return RequestTransition(-1);
     }
 
+    // el master escribe el nivel en la sala y cuando se confirma carga la escena
     private bool RequestTransition(int levelIndex, MatchCheckpoint checkpoint = null, bool saveInitial = false)
     {
         if (!PhotonNetwork.InRoom || !PhotonNetwork.IsMasterClient ||
@@ -477,12 +467,9 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         int roomLevel = RoomProps.GetInt(NetKeys.LEVEL_KEY, -2);
         if (destination == activeScene || roomLevel == levelIndex || !Application.CanStreamedLevelBeLoaded(destination))
         {
-            Debug.LogWarning($"[Transicion] Destino rechazado: escena={activeScene}, lvl={roomLevel}, destino={destination} ({levelIndex}).");
-            return false;
+                return false;
         }
 
-        // Con BroadcastPropsChangeToAll, el Master también espera el eco del servidor.
-        // Si cargamos antes, PUN pausa la cola y el siguiente GameManager puede leer el estado anterior.
         Hashtable props = new Hashtable
         {
             { NetKeys.LEVEL_KEY, levelIndex },
@@ -499,7 +486,6 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         };
         if (checkpoint != null)
         {
-            // El eco confirma destino y acumulados en el mismo mensaje, antes de cargar.
             props[NetKeys.MATCH_ID_KEY] = checkpoint.MatchId;
             props[NetKeys.CHECKPOINT_HOST_KEY] = SaveSystem.Data.PlayerId;
             props[NetKeys.MATCH_COMPLETED_MASK_KEY] = checkpoint.CompletedLevelsMask;
@@ -510,7 +496,6 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         var expected = new Hashtable { { NetKeys.LEVEL_KEY, roomLevel } };
         if (!PhotonNetwork.CurrentRoom.SetCustomProperties(props, expected))
         {
-            Debug.LogWarning($"[Transicion] Photon no pudo enviar el estado para {destination}.");
             return false;
         }
 
@@ -523,10 +508,10 @@ public class PhotonManager : MonoBehaviourPunCallbacks
             PhotonNetwork.CurrentRoom.IsVisible = false;
         }
 
-        Debug.Log($"[Transicion] Solicitud: escena={activeScene}, lvl={roomLevel}, destino={destination} ({levelIndex}), Master={PhotonNetwork.MasterClient?.ActorNumber}.");
         return true;
     }
 
+    // LoadLevel sincroniza la escena para todos los jugadores
     private void LoadConfirmedTransition()
     {
         if (!PhotonNetwork.InRoom || !PhotonNetwork.IsMasterClient || !PhotonNetwork.IsMessageQueueRunning) return;
@@ -544,8 +529,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         }
         pendingInitialCheckpoint = null;
         pendingLevelIndex = null;
-        Debug.Log($"[Transicion] Confirmada: escena={SceneManager.GetActiveScene().name}, lvl={levelIndex}, start=-1, lvlMask={LiveOpsManager.CurrentMask()}, destino={destination}, Master={PhotonNetwork.MasterClient?.ActorNumber}.");
-        // Si PUN ya publicó el destino, no borremos sus objetos al asumir como Master.
+
         if (RoomProps.GetString(NetKeys.PUN_SCENE_KEY) != destination) PhotonNetwork.DestroyAll();
         if (levelIndex < 0)
         {
@@ -553,10 +537,10 @@ public class PhotonManager : MonoBehaviourPunCallbacks
             PhotonNetwork.CurrentRoom.IsVisible = true;
         }
 
-        // PUN publica el destino y sincroniza la escena de los invitados.
         PhotonNetwork.LoadLevel(destination);
     }
 
+    // si la transicion no se confirma en 5 segundos se cancela
     private void Update()
     {
         if (!IsTransitionPending || Time.realtimeSinceStartup - transitionRequestedAt < 5f) return;
@@ -573,9 +557,9 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         SetStatus("Network", "game.transition_timeout");
     }
 
+    // el que creo la partida guarda el progreso en su disco
     private void SaveConfirmedCheckpoint()
     {
-        // La victoria se decide en el Master. El archivo sigue en el equipo que inició la partida.
         if (RoomProps.GetString(NetKeys.CHECKPOINT_HOST_KEY) != SaveSystem.Data.PlayerId ||
             !PhotonNetwork.CurrentRoom.CustomProperties.TryGetValue(NetKeys.LEVEL_RESULT_KEY, out object value) ||
             !(value is LevelResult result)) return;
@@ -602,26 +586,22 @@ public class PhotonManager : MonoBehaviourPunCallbacks
             SetStatus("SaveSystem", "game.write_failed");
     }
 
-    // ------------------------------------------------------------------ Desconexion / Seamless reconnection
-
+    // si se cae en plena partida se intenta volver a la sala
     public override void OnDisconnected(DisconnectCause cause)
     {
         pendingLevelIndex = null;
         pendingInitialCheckpoint = null;
-        Debug.Log("Disconnected: " + cause);
 
         bool wasInGame = SceneManager.GetActiveScene().name != NetKeys.MENU_SCENE;
 
         if (cause == DisconnectCause.DisconnectByClientLogic || leavingOnPurpose || !wasInGame)
         {
-            // Hard Disconnect: volvemos a empezar desde el menu.
             IsRejoining = false;
             SetStatus("Network", "connection.disconnected");
             StartCoroutine(ReconnectFromScratch());
             return;
         }
 
-        // Soft Disconnect: como PlayerTtl > 0, Photon nos guarda el lugar. Intentamos volver.
         if (rejoinAttempts < maxRejoinAttempts)
         {
             StartCoroutine(TryRejoin());
@@ -632,6 +612,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         }
     }
 
+    // ReconnectAndRejoin vuelve a la sala si no vencio el PlayerTtl
     private IEnumerator TryRejoin()
     {
         IsRejoining = true;
@@ -640,7 +621,6 @@ public class PhotonManager : MonoBehaviourPunCallbacks
 
         yield return new WaitForSecondsRealtime(secondsBetweenRejoinAttempts);
 
-        // Recuperamos UserID, ActorNumber y propiedades (clase Disconnect).
         if (!PhotonNetwork.ReconnectAndRejoin())
         {
             if (rejoinAttempts < maxRejoinAttempts) StartCoroutine(TryRejoin());
@@ -648,6 +628,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         }
     }
 
+    // despues de varios intentos fallidos vuelve al menu
     private void GiveUpRejoin(string reason)
     {
         IsRejoining = false;
@@ -671,8 +652,6 @@ public class PhotonManager : MonoBehaviourPunCallbacks
         PhotonNetwork.ConnectUsingSettings();
     }
 
-    // ------------------------------------------------------------------ Util
-
     public static string DisplayRoomName(RoomInfo room)
     {
         if (room.CustomProperties.TryGetValue(AutomaticRoomHostKey, out object value) && value is string host)
@@ -682,7 +661,6 @@ public class PhotonManager : MonoBehaviourPunCallbacks
 
     private void SetStatus(string table, string key, params object[] arguments)
     {
-        Debug.Log("[PhotonManager] " + table + "/" + key);
         SetStatus(() => LocalizedUi.Text(table, key, arguments));
     }
 

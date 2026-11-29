@@ -1,7 +1,6 @@
 using UnityEngine;
 
-// Salida del nivel. Condicion de victoria: TODOS los jugadores adentro (y todas las llaves).
-// Cada dueño avisa si su avatar entro o salio; el Master lleva la cuenta y decide.
+// cada cliente avisa cuando su jugador entra o sale
 public class ExitZone : MonoBehaviour
 {
     public SpriteRenderer visual;
@@ -42,6 +41,7 @@ public class ExitZone : MonoBehaviour
         if (LevelNetwork.Instance != null) LevelNetwork.Instance.ReportExit(false);
     }
 
+    // si cambia el master hay que volver a avisar
     public void ResendLocalState()
     {
         if (localInside && LevelNetwork.Instance != null) LevelNetwork.Instance.ReportExit(true);

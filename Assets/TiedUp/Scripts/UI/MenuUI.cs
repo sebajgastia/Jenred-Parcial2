@@ -9,8 +9,7 @@ using UnityEngine.Localization.Components;
 using UnityEngine.Localization.Settings;
 using UnityEngine.UI;
 
-// UI del menu: conexion -> lobby (lista de salas) -> sala (jugadores, chat, empezar).
-// No tiene logica de red propia: solo llama al PhotonManager y escucha sus eventos.
+// menu: conexion -> lobby (salas) -> sala (jugadores y empezar)
 public class MenuUI : MonoBehaviour
 {
     [Header("Paneles")]
@@ -52,6 +51,7 @@ public class MenuUI : MonoBehaviour
     [SerializeField] private Sprite sapo;
     [SerializeField] private Sprite ajolote;
     [SerializeField] private Sprite ranitaLila;
+    [SerializeField] private Sprite rowButtonSprite;
 
     void Start()
     {
@@ -72,6 +72,7 @@ public class MenuUI : MonoBehaviour
 
         if (photon != null)
         {
+            // la UI se suscribe a los eventos de PhotonManager
             photon.OnLobbyReady += ShowCurrentPanel;
             photon.OnRoom += ShowCurrentPanel;
             photon.OnRoomLeft += ShowCurrentPanel;
@@ -88,6 +89,7 @@ public class MenuUI : MonoBehaviour
         StartCoroutine(RefreshAfterLocalization());
     }
 
+    // espera a que cargue la localizacion antes de actualizar los textos
     private IEnumerator RefreshAfterLocalization()
     {
         yield return LocalizationSettings.InitializationOperation;
@@ -115,8 +117,7 @@ public class MenuUI : MonoBehaviour
         photon.OnStatus -= SetStatus;
     }
 
-    // ------------------------------------------------------------------ Paneles
-
+    // muestra el panel segun donde esta el jugador (conectando, lobby o sala)
     private void ShowCurrentPanel()
     {
         if (!PhotonNetwork.InRoom) selectedMatchId = null;
@@ -137,8 +138,6 @@ public class MenuUI : MonoBehaviour
         if (statusText != null) statusText.text = render?.Invoke() ?? "";
     }
 
-    // ------------------------------------------------------------------ Lobby
-
     private void OnNicknameEdited(string value)
     {
         photon?.SetNickname(value);
@@ -147,6 +146,7 @@ public class MenuUI : MonoBehaviour
         RefreshSaveInfo();
     }
 
+    // pide un nombre a la PokeAPI
     private void OnRandomNickname()
     {
         if (nicknameApi == null) return;
@@ -158,7 +158,6 @@ public class MenuUI : MonoBehaviour
             },
             error =>
             {
-                // El juego sigue funcionando aunque la API falle.
                 SetStatus(() => LocalizedUi.Text("Menu", "nickname.request_failed"));
             });
     }
@@ -173,7 +172,7 @@ public class MenuUI : MonoBehaviour
         if (photon != null) photon.QuickPlay();
     }
 
-    // Mostramos la lista completa de salas (la que guardamos en el diccionario del PhotonManager).
+    // arma un boton por cada sala abierta
     private void RefreshRoomList()
     {
         if (roomListContainer == null || photon == null) return;
@@ -190,6 +189,14 @@ public class MenuUI : MonoBehaviour
 
             GameObject row = DefaultControls.CreateButton(new DefaultControls.Resources());
             row.transform.SetParent(roomListContainer, false);
+
+            Image rowImage = row.GetComponent<Image>();
+            if (rowImage != null && rowButtonSprite != null)
+            {
+                rowImage.sprite = rowButtonSprite;
+                rowImage.type = Image.Type.Sliced;
+                rowImage.pixelsPerUnitMultiplier = 4f;
+            }
 
             LayoutElement layout = row.AddComponent<LayoutElement>();
             layout.minHeight = 48f;
@@ -208,6 +215,7 @@ public class MenuUI : MonoBehaviour
         }
     }
 
+    // datos guardados en este equipo: niveles, muertes y mejores tiempos
     private void RefreshSaveInfo()
     {
         if (saveInfoText == null) return;
@@ -222,8 +230,7 @@ public class MenuUI : MonoBehaviour
         saveInfoText.text = text;
     }
 
-    // ------------------------------------------------------------------ Sala
-
+    // lista de jugadores con el color de su slot
     private void RefreshRoom()
     {
         if (!PhotonNetwork.InRoom) return;
@@ -261,6 +268,7 @@ public class MenuUI : MonoBehaviour
         if (startButton != null)
         {
             startButton.gameObject.SetActive(PhotonNetwork.IsMasterClient);
+            // solo el master empieza, y con los jugadores minimos
             startButton.interactable = RoomProps.ActivePlayerCount() >= Mathf.Max(minPlayersToStart, NetKeys.MIN_PLAYERS);
         }
         RefreshCheckpoint();
@@ -275,6 +283,7 @@ public class MenuUI : MonoBehaviour
     {
         if (photon != null) photon.LeaveRoom();
     }
+    // el avatar elegido se guarda en PlayerPrefs y se manda como Player Property
     public void ChooseAvatar(string id)
     {
         PlayerPrefs.SetString(SaveSystem.AvatarPreferenceKey, id);
@@ -282,10 +291,11 @@ public class MenuUI : MonoBehaviour
         ShowAvatar(id);
     }
 
+    // botones para continuar una partida guardada
     private void CreateCheckpointControls()
     {
         if (startButton == null || levelsText == null || panelRoom == null) return;
-        // Reutiliza el estilo y el Canvas del lobby sin reconstruir la escena de menú.
+
         RectTransform start = (RectTransform)startButton.transform;
         Vector2 center = start.anchoredPosition;
         float halfWidth = (start.sizeDelta.x - 12f) / 2f;
@@ -329,6 +339,7 @@ public class MenuUI : MonoBehaviour
         localizer.StringReference = new LocalizedString("SaveSystem", key);
     }
 
+    // solo el master elige que partida guardada continuar
     private void RefreshCheckpoint(bool selectNext = false)
     {
         if (continueButton == null || checkpointInfo == null) return;
@@ -398,5 +409,4 @@ public class MenuUI : MonoBehaviour
                 break;
         }
     }
-
 }

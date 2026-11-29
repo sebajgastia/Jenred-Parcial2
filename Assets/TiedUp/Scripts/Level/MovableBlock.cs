@@ -3,14 +3,8 @@ using Photon.Pun;
 using Photon.Realtime;
 using UnityEngine;
 
-// Bloque movible.
-//  - Es un ROOM OBJECT: lo crea el Master con PhotonNetwork.InstantiateRoomObject, no pertenece
-//    a ningun jugador y sobrevive si el Master se va.
-//  - OWNERSHIP TRANSFER (modo Request): el que lo controla simula la fisica. Cuando otro jugador
-//    lo empuja, PIDE el ownership; el controlador actual acepta solo si el no lo esta usando.
-//  - Los demas lo ven con EXTRAPOLACION: posicion recibida + velocidad * lag (clase Red-Lag).
-//    Sirve aca porque un bloque empujado se mueve de forma predecible.
 [RequireComponent(typeof(Rigidbody2D))]
+// bloque empujable: lo simula el dueño y los demas lo extrapolan
 public class MovableBlock : MonoBehaviourPun, IPunObservable, IPunOwnershipCallbacks
 {
     public static readonly List<MovableBlock> All = new List<MovableBlock>();
@@ -23,17 +17,14 @@ public class MovableBlock : MonoBehaviourPun, IPunObservable, IPunOwnershipCallb
     private Vector2 spawnPosition;
     private bool wasMine;
 
-    // Datos que llegan de la red
     private Vector2 networkPosition;
     private Vector2 networkVelocity;
     private double lastPacketTime;
     private bool hasNetworkData;
 
-    // Envio
     private bool wasMoving;
     private float nextFullSync;
 
-    // Lock de interaccion local
     private float lastLocalTouchTime = -10f;
     private float lastRequestTime = -10f;
 
@@ -43,13 +34,14 @@ public class MovableBlock : MonoBehaviourPun, IPunObservable, IPunOwnershipCallb
         spawnPosition = transform.position;
         networkPosition = spawnPosition;
         wasMine = photonView.IsMine;
+        // si no soy el dueño es kinematico
         rb.isKinematic = !wasMine;
     }
 
     private void OnEnable()
     {
         All.Add(this);
-        // Necesario para recibir OnOwnershipRequest / OnOwnershipTransfered
+
         PhotonNetwork.AddCallbackTarget(this);
     }
 
@@ -63,9 +55,9 @@ public class MovableBlock : MonoBehaviourPun, IPunObservable, IPunOwnershipCallb
     {
         bool mine = photonView.IsMine;
 
+        // cambio el dueño
         if (mine != wasMine)
         {
-            // Cambio el controlador: el nuevo simula la fisica, el resto la apaga.
             wasMine = mine;
             rb.isKinematic = !mine;
             rb.velocity = Vector2.zero;
@@ -75,6 +67,7 @@ public class MovableBlock : MonoBehaviourPun, IPunObservable, IPunOwnershipCallb
         {
             if (GameManager.Instance != null && transform.position.y < GameManager.Instance.killY)
             {
+                // si cae al vacio vuelve a su lugar
                 ResetToSpawn();
             }
             return;
@@ -82,14 +75,12 @@ public class MovableBlock : MonoBehaviourPun, IPunObservable, IPunOwnershipCallb
 
         if (!hasNetworkData) return;
 
-        // Calculamos cuanto tiempo paso desde que el paquete salio del emisor
+        // extrapolacion: ultima posicion + velocidad * tiempo transcurrido
         float lag = (float)(PhotonNetwork.Time - lastPacketTime);
         lag = Mathf.Clamp(lag, 0f, maxExtrapolationTime);
 
-        // Extrapolamos la posicion: Posicion Recibida + (Velocidad * Tiempo de retraso)
         Vector2 extrapolatedPosition = networkPosition + (networkVelocity * lag);
 
-        // Suavizamos hacia la posicion extrapolada
         rb.MovePosition(Vector2.MoveTowards(rb.position, extrapolatedPosition, Time.fixedDeltaTime * 20f));
     }
 
@@ -97,12 +88,12 @@ public class MovableBlock : MonoBehaviourPun, IPunObservable, IPunOwnershipCallb
     {
         if (stream.IsWriting)
         {
-            // Solo mandamos mientras se mueve (y un paquete mas al frenar, con velocidad 0)
+            // solo se manda si se mueve (o cada 2 segundos)
             bool moving = rb.velocity.sqrMagnitude > 0.0004f;
             if (moving || wasMoving || Time.time > nextFullSync)
             {
                 stream.SendNext(rb.position);
-                stream.SendNext(rb.velocity); // Enviamos velocidad obligatoriamente
+                stream.SendNext(rb.velocity);
                 nextFullSync = Time.time + 2.0f;
             }
             wasMoving = moving;
@@ -116,8 +107,7 @@ public class MovableBlock : MonoBehaviourPun, IPunObservable, IPunOwnershipCallb
         }
     }
 
-    // ------------------------------------------------------------------ Ownership
-
+    // si un jugador lo toca y no es el dueño, pide el ownership
     private void OnCollisionStay2D(Collision2D collision)
     {
         PlayerController player = collision.collider.GetComponent<PlayerController>();
@@ -125,7 +115,6 @@ public class MovableBlock : MonoBehaviourPun, IPunObservable, IPunOwnershipCallb
 
         lastLocalTouchTime = Time.time;
 
-        // Mi avatar esta empujando un bloque que no controlo: pido el ownership.
         if (!photonView.IsMine && Time.time - lastRequestTime > requestCooldown)
         {
             lastRequestTime = Time.time;
@@ -133,14 +122,12 @@ public class MovableBlock : MonoBehaviourPun, IPunObservable, IPunOwnershipCallb
         }
     }
 
-    // Se dispara en el controlador actual: aca definimos si aceptamos o no.
+    // el dueño actual lo cede si no lo esta usando
     public void OnOwnershipRequest(PhotonView targetView, Player requestingPlayer)
     {
         if (targetView != photonView) return;
         if (!photonView.IsMine) return;
 
-        // Lock de interaccion: si mi avatar lo esta tocando ahora, no lo entrego.
-        // Asi, si dos jugadores lo quieren al mismo tiempo, hay una unica autoridad que decide.
         bool iAmUsingIt = Time.time - lastLocalTouchTime < 0.3f;
         if (iAmUsingIt) return;
 
@@ -150,7 +137,8 @@ public class MovableBlock : MonoBehaviourPun, IPunObservable, IPunOwnershipCallb
     public void OnOwnershipTransfered(PhotonView targetView, Player previousOwner)
     {
         if (targetView != photonView) return;
-        hasNetworkData = false; // descartamos datos viejos del controlador anterior
+        // se descartan los datos del dueño anterior
+        hasNetworkData = false;
         networkPosition = rb.position;
         networkVelocity = Vector2.zero;
     }
@@ -158,8 +146,6 @@ public class MovableBlock : MonoBehaviourPun, IPunObservable, IPunOwnershipCallb
     public void OnOwnershipTransferFailed(PhotonView targetView, Player senderOfFailedRequest)
     {
     }
-
-    // ------------------------------------------------------------------ Reset
 
     public void ResetToSpawn()
     {

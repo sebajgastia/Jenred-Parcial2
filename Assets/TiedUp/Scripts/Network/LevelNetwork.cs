@@ -5,18 +5,7 @@ using Photon.Realtime;
 using UnityEngine;
 using Hashtable = ExitGames.Client.Photon.Hashtable;
 
-// LevelNetwork: el "arbitro" del nivel.
-//
-// Es un ROOM OBJECT (lo crea el Master con PhotonNetwork.InstantiateRoomObject): no pertenece a
-// ningun actor, asi que si el Master se va, el objeto sigue existiendo y lo controla el nuevo Master.
-//
-// Flujo de cada interaccion:
-//   Dueño del avatar detecta algo (local)  ->  RPC al MasterClient  ->  el Master valida y decide
-//   ->  el resultado se guarda en Custom Room Properties (estado) o se avisa con RPC / RaiseEvent (evento)
-//   ->  todos los clientes aplican el mismo resultado.
-//
-// El MasterClient NO es un servidor: es un cliente con un titulo especial. Por eso todo el estado
-// importante vive en Custom Room Properties, que Photon conserva aunque cambie el Master.
+// arbitro del nivel: los clientes avisan por RPC, el master decide y publica el resultado
 public class LevelNetwork : MonoBehaviourPunCallbacks
 {
     public static LevelNetwork Instance { get; private set; }
@@ -26,23 +15,18 @@ public class LevelNetwork : MonoBehaviourPunCallbacks
     [Tooltip("Segundos entre que se completa el nivel y se carga el siguiente.")]
     public float nextLevelDelay = 5f;
 
-    // Objetos de la escena, indexados por su id
     private readonly Dictionary<int, PressureButton> buttons = new Dictionary<int, PressureButton>();
     private readonly Dictionary<int, Door> doors = new Dictionary<int, Door>();
     private readonly Dictionary<int, KeyPickup> keys = new Dictionary<int, KeyPickup>();
     private readonly Dictionary<int, TemporaryPlatform> platforms = new Dictionary<int, TemporaryPlatform>();
     private int allKeysMask;
 
-    // ---------- Estado que solo usa el Master para decidir ----------
-    // buttonId -> (actorNumber -> momento en que lo apreto, en tiempo de servidor)
     private readonly Dictionary<int, Dictionary<int, double>> pressers = new Dictionary<int, Dictionary<int, double>>();
     private readonly HashSet<int> actorsInExit = new HashSet<int>();
     private readonly Dictionary<int, double> platformBusyUntil = new Dictionary<int, double>();
     private double respawnScheduledFor = -1;
     private bool completionSent;
 
-    // Copia local del Master de lo que ya escribio en las Room Properties.
-    // (Las properties se actualizan cuando el servidor confirma; mientras tanto decidimos con esta copia.)
     private int masterDoorsMask;
     private int masterButtonsMask;
     private int masterKeysMask;
@@ -73,7 +57,6 @@ public class LevelNetwork : MonoBehaviourPunCallbacks
         if (Instance == this) Instance = null;
     }
 
-    // El Master (nuevo o viejo) arranca leyendo lo que esta guardado en la sala.
     private void InitMasterState()
     {
         masterDoorsMask = RoomProps.GetInt(NetKeys.DOORS_KEY, 0);
@@ -86,10 +69,7 @@ public class LevelNetwork : MonoBehaviourPunCallbacks
         respawnScheduledFor = -1;
     }
 
-    // ================================================================== AVISOS (cualquier cliente -> Master)
-    // Uso RPC porque son eventos puntuales ("pise el boton", "mori"), no estado continuo.
-    // RpcTarget.MasterClient: el mensaje solo le llega al Master, que es quien decide.
-
+    // los clientes solo avisan al master, no deciden nada
     public void ReportButton(int buttonId, bool pressed)
     {
         photonView.RPC(nameof(RPC_ButtonReport), RpcTarget.MasterClient, buttonId, pressed);
@@ -115,9 +95,8 @@ public class LevelNetwork : MonoBehaviourPunCallbacks
         photonView.RPC(nameof(RPC_DeathReport), RpcTarget.MasterClient);
     }
 
-    // ================================================================== BOTONES Y PUERTAS (Master)
-
     [PunRPC]
+    // el master guarda quien aprieta cada boton y a que hora (SentServerTime)
     private void RPC_ButtonReport(int buttonId, bool pressed, PhotonMessageInfo info)
     {
         if (!PhotonNetwork.IsMasterClient || info.Sender == null || info.Sender.IsInactive) return;
@@ -133,8 +112,6 @@ public class LevelNetwork : MonoBehaviourPunCallbacks
         int actor = info.Sender.ActorNumber;
         if (pressed)
         {
-            // info.SentServerTime = CUANDO lo apreto segun el reloj de Photon (no cuando me llego).
-            // Asi comparar dos pulsaciones es justo aunque un jugador tenga mas latencia que otro.
             if (!actors.ContainsKey(actor)) actors[actor] = info.SentServerTime;
         }
         else
@@ -151,7 +128,6 @@ public class LevelNetwork : MonoBehaviourPunCallbacks
         return pressers.TryGetValue(buttonId, out actors) && actors.Count > 0;
     }
 
-    // Momento de la primera pulsacion vigente de un boton.
     private double FirstPressTime(int buttonId)
     {
         double first = double.MaxValue;
@@ -166,6 +142,7 @@ public class LevelNetwork : MonoBehaviourPunCallbacks
         return first;
     }
 
+    // calcula que puertas estan abiertas segun los botones apretados
     private void EvaluateDoors()
     {
         int newButtons = 0;
@@ -202,12 +179,11 @@ public class LevelNetwork : MonoBehaviourPunCallbacks
                     }
                 }
 
+                // simultaneo: los botones tienen que apretarse casi a la vez, despues queda abierta
                 if (door.mode == DoorMode.Simultaneous)
                 {
-                    // Una vez abierta, queda abierta (el bit ya esta guardado).
                     open = RoomProps.IsBitSet(masterDoorsMask, door.id);
 
-                    // "Apretar los botones al mismo tiempo": comparamos los timestamps de envio.
                     if (!open && all && (latest - earliest) <= door.simultaneousWindow) open = true;
                 }
                 else
@@ -224,8 +200,6 @@ public class LevelNetwork : MonoBehaviourPunCallbacks
         masterButtonsMask = newButtons;
         masterDoorsMask = newDoors;
 
-        // Estado -> Custom Room Properties: le llega a todos, queda guardado para quien se
-        // reconecte y sobrevive a un cambio de Master.
         RoomProps.Set(new Hashtable
         {
             { NetKeys.BUTTONS_KEY, newButtons },
@@ -233,24 +207,19 @@ public class LevelNetwork : MonoBehaviourPunCallbacks
         });
     }
 
-    // ================================================================== LLAVES (Master)
-
     [PunRPC]
+    // la primera llave que llega al master es la que cuenta
     private void RPC_KeyReport(int keyId, PhotonMessageInfo info)
     {
         if (!PhotonNetwork.IsMasterClient || info.Sender == null || info.Sender.IsInactive ||
             GameManager.Instance == null || !GameManager.Instance.CanMove) return;
 
-        // Concurrencia: si dos jugadores la tocan a la vez llegan dos avisos.
-        // El primero la agarra; el segundo encuentra el bit ya prendido y se ignora.
         if (RoomProps.IsBitSet(masterKeysMask, keyId)) return;
 
         masterKeysMask |= 1 << keyId;
         RoomProps.Set(NetKeys.KEYS_KEY, masterKeysMask);
         CheckExit();
     }
-
-    // ================================================================== SALIDA (Master)
 
     [PunRPC]
     private void RPC_ExitReport(bool inside, PhotonMessageInfo info)
@@ -263,6 +232,7 @@ public class LevelNetwork : MonoBehaviourPunCallbacks
         CheckExit();
     }
 
+    // la salida se abre con todas las llaves y todos los jugadores adentro
     private void CheckExit()
     {
         GameManager game = GameManager.Instance;
@@ -281,6 +251,7 @@ public class LevelNetwork : MonoBehaviourPunCallbacks
         CompleteLevel(game);
     }
 
+    // el master arma el LevelResult y lo publica en la sala
     private void CompleteLevel(GameManager game)
     {
         if (!PhotonNetwork.IsMasterClient || !game.CanMove ||
@@ -293,7 +264,6 @@ public class LevelNetwork : MonoBehaviourPunCallbacks
         result.Deaths = masterDeaths;
         result.Time = (float)(game.GameplayTime - startTime);
 
-        // El Master fija el destino con la máscara de LiveOps vigente al confirmar la victoria.
         int nextLevel = LiveOpsManager.NextEnabledLevel(result.LevelIndex);
         double advanceAt = now + (nextLevel < 0 ? game.FinalVictoryDuration : nextLevelDelay);
         Hashtable resultProperties = new Hashtable
@@ -307,8 +277,6 @@ public class LevelNetwork : MonoBehaviourPunCallbacks
             { NetKeys.MATCH_COMPLETED_MASK_KEY, RoomProps.GetInt(NetKeys.MATCH_COMPLETED_MASK_KEY, 0) | (1 << result.LevelIndex) }
         };
 
-        // CAS: el resultado y los acumulados se confirman juntos, una vez para este nivel.
-        // Así también se recuperan si un cliente se reincorpora o cambia el Master.
         Hashtable expectedProperties = new Hashtable
         {
             { NetKeys.LEVEL_KEY, result.LevelIndex },
@@ -317,15 +285,10 @@ public class LevelNetwork : MonoBehaviourPunCallbacks
             { NetKeys.ADVANCE_AT_KEY, -1.0 }
         };
         completionSent = PhotonNetwork.CurrentRoom.SetCustomProperties(resultProperties, expectedProperties);
-        if (completionSent)
-        {
-            Debug.Log($"[Transicion] Resultado enviado: completado={result.LevelIndex}, destino={nextLevel}, avance={advanceAt}, Master={PhotonNetwork.MasterClient?.ActorNumber}.");
-        }
     }
 
-    // ================================================================== PLATAFORMAS TEMPORALES
-
     [PunRPC]
+    // el master decide cuando cae la plataforma y avisa a todos
     private void RPC_PlatformReport(int platformId, PhotonMessageInfo info)
     {
         GameManager game = GameManager.Instance;
@@ -335,15 +298,12 @@ public class LevelNetwork : MonoBehaviourPunCallbacks
         TemporaryPlatform platform;
         if (!platforms.TryGetValue(platformId, out platform)) return;
 
-        // Si ya esta cayendo (otro jugador la piso antes), ignoramos el segundo aviso.
         double busyUntil;
         if (platformBusyUntil.TryGetValue(platformId, out busyUntil) && game.GameplayTime < busyUntil) return;
 
-        // Un contacto en tránsito conserva su caída pendiente en el reloj de juego congelado.
         double fallAt = game.GameplayTime + platform.fallDelay;
         platformBusyUntil[platformId] = fallAt + platform.respawnDelay;
 
-        // RpcTarget.All: todas las instancias reciben el mismo momento de caida.
         photonView.RPC(nameof(RPC_PlatformFall), RpcTarget.All, platformId, fallAt);
     }
 
@@ -354,20 +314,16 @@ public class LevelNetwork : MonoBehaviourPunCallbacks
         if (platforms.TryGetValue(platformId, out platform)) platform.ScheduleFall(fallAt);
     }
 
-    // ================================================================== MUERTE Y RESPAWN
-
     [PunRPC]
+    // una muerte hace reaparecer a todo el equipo, si ya hay un respawn en camino se ignora
     private void RPC_DeathReport(PhotonMessageInfo info)
     {
         GameManager game = GameManager.Instance;
         if (!PhotonNetwork.IsMasterClient || completionSent || info.Sender == null ||
             info.Sender.IsInactive || game == null || game.LevelFinished || game.TeamWaitExpired) return;
-        // Una muerte enviada antes de parar la física puede llegar mientras el equipo espera.
+
         if (!game.CanMove && !game.IsWaitingForTeam) return;
 
-        // Si dos jugadores mueren casi juntos llegan dos avisos: contamos una sola muerte
-        // y programamos un solo respawn. Una muerte que ocurrio ANTES del respawn ya programado
-        // (segun el timestamp de envio) queda cubierta por ese mismo respawn.
         if (respawnScheduledFor > 0 && game.GetGameplayTime(info.SentServerTime) < respawnScheduledFor) return;
 
         masterDeaths++;
@@ -375,9 +331,8 @@ public class LevelNetwork : MonoBehaviourPunCallbacks
 
         respawnScheduledFor = game.GameplayTime + respawnDelay;
 
-        // RaiseEvent: evento de partida que no depende de un objeto en particular.
-        // Mandamos el MOMENTO del respawn para que todos reaparezcan en el mismo instante.
         object[] content = new object[] { respawnScheduledFor };
+        // evento para todos con el momento en que reaparecen
         RaiseEventOptions raiseEventOptions = new RaiseEventOptions
             { Receivers = ReceiverGroup.All };
 
@@ -388,20 +343,18 @@ public class LevelNetwork : MonoBehaviourPunCallbacks
             SendOptions.SendReliable);
     }
 
-    // ================================================================== APLICAR ESTADO (todos los clientes)
-
     public override void OnRoomPropertiesUpdate(Hashtable propertiesThatChanged)
     {
         ApplyRoomState();
         if (propertiesThatChanged.ContainsKey(NetKeys.TEAM_PAUSE_AT_KEY))
         {
-            // Si ganó la escritura de pausa, una solicitud de resultado anterior pudo fallar su CAS.
             if (RoomProps.GetDouble(NetKeys.TEAM_PAUSE_AT_KEY, -1) >= 0 &&
                 RoomProps.GetDouble(NetKeys.ADVANCE_AT_KEY, -1) < 0) completionSent = false;
             CheckExit();
         }
     }
 
+    // todos los clientes muestran el estado que viene en las Room Properties
     private void ApplyRoomState()
     {
         int doorsMask = RoomProps.GetInt(NetKeys.DOORS_KEY, 0);
@@ -437,13 +390,10 @@ public class LevelNetwork : MonoBehaviourPunCallbacks
         }
     }
 
-    // ================================================================== CAMBIOS EN LA SALA
-
     public override void OnPlayerLeftRoom(Player otherPlayer)
     {
         if (!PhotonNetwork.IsMasterClient) return;
 
-        // Un jugador que se fue (o quedo inactivo) ya no esta pisando nada.
         foreach (KeyValuePair<int, Dictionary<int, double>> pair in pressers)
             pair.Value.Remove(otherPlayer.ActorNumber);
         actorsInExit.Remove(otherPlayer.ActorNumber);
@@ -452,11 +402,9 @@ public class LevelNetwork : MonoBehaviourPunCallbacks
         CheckExit();
     }
 
+    // el nuevo master reconstruye su estado y cada cliente reenvia lo que esta pisando
     public override void OnMasterClientSwitched(Player newMasterClient)
     {
-        // Photon NO le pasa al nuevo Master lo que el anterior tenia en memoria.
-        //  - Lo persistente (puertas, llaves, muertes) lo lee de las Room Properties.
-        //  - Lo momentaneo (quien pisa que) se lo vuelve a mandar cada cliente.
         if (PhotonNetwork.IsMasterClient) InitMasterState();
 
         PressureButton.ResendLocalState();

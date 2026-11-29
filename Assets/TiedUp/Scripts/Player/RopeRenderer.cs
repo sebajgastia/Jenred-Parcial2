@@ -1,9 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// Dibuja las sogas entre jugadores vecinos.
-// Es 100% LOCAL: no viaja nada por la red. Cada cliente dibuja la soga con las posiciones
-// de los jugadores que ya tiene sincronizadas. (No sincronizamos lo que se puede calcular.)
+// dibuja la soga entre jugadores vecinos (solo visual)
 public class RopeRenderer : MonoBehaviour
 {
     public int segments = 14;
@@ -24,6 +22,7 @@ public class RopeRenderer : MonoBehaviour
             PlayerController player = PlayerController.All[i];
             if (player.ParticipatesInRope && player.gameObject.scene == gameObject.scene) sorted.Add(player);
         }
+        // se ordenan por slot
         sorted.Sort(PlayerController.CompareRopeOrder);
 
         int needed = Mathf.Max(0, sorted.Count - 1);
@@ -44,8 +43,8 @@ public class RopeRenderer : MonoBehaviour
         float distance = Vector3.Distance(start, end);
         float ropeLength = a.ropeLength;
 
-        // Cuanto "sobra" de soga: si sobra, cuelga formando una curva.
         float slack = Mathf.Max(0f, ropeLength - distance);
+        // cuanto mas floja, mas se curva
         float sag = slack * 0.45f;
 
         for (int i = 0; i < segments; i++)
@@ -56,6 +55,7 @@ public class RopeRenderer : MonoBehaviour
             line.SetPosition(i, point);
         }
 
+        // se pone roja cuando esta tensa
         float tension = Mathf.InverseLerp(ropeLength * 0.85f, ropeLength, distance);
         Color color = Color.Lerp(looseColor, tautColor, tension);
         line.startColor = color;

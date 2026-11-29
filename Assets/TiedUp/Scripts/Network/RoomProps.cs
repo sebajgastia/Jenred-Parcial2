@@ -2,9 +2,7 @@ using Photon.Pun;
 using Photon.Realtime;
 using Hashtable = ExitGames.Client.Photon.Hashtable;
 
-// Helpers para leer/escribir Custom Properties sin repetir casteos.
-// Custom Room Properties = "la manera mas confiable para trabajar con informacion que debe
-// persistir a un cambio de Master Client" (clase MasterClient-Ownership-Disconnect).
+// helpers para leer y escribir Room Properties
 public static class RoomProps
 {
     public static string GetString(string key)
@@ -52,7 +50,7 @@ public static class RoomProps
         return 0;
     }
 
-    // Cantidad de jugadores realmente conectados (los inactivos estan en "soft disconnect").
+    // no cuenta a los desconectados
     public static int ActivePlayerCount()
     {
         int count = 0;
@@ -63,6 +61,7 @@ public static class RoomProps
         return count;
     }
 
+    // sirve para las mascaras de niveles (liveops)
     public static bool IsBitSet(int mask, int bit)
     {
         return (mask & (1 << bit)) != 0;

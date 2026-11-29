@@ -6,6 +6,7 @@ using UnityEngine.Localization;
 using UnityEngine.Localization.Settings;
 
 [RequireComponent(typeof(TMP_Dropdown))]
+// dropdown para cambiar el idioma
 public sealed class LanguageDropdown : MonoBehaviour
 {
     private static readonly string[] LocaleCodes = { "en-GB", "es-AR", "pt-BR" };
@@ -21,6 +22,7 @@ public sealed class LanguageDropdown : MonoBehaviour
         initialization = StartCoroutine(Initialize());
     }
 
+    // espera a que cargue la localizacion antes de llenar las opciones
     private IEnumerator Initialize()
     {
         var operation = LocalizationSettings.InitializationOperation;

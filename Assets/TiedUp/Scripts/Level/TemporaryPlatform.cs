@@ -1,10 +1,7 @@
 using Photon.Pun;
 using UnityEngine;
 
-// Plataforma temporal: unos segundos despues de que un jugador se para, se cae.
-// Sincronizacion por TIMESTAMP (clase Sync, "la carrera empieza a las 19:02:050"):
-// el Master no manda "caete ya", manda CUANDO se cae (en PhotonNetwork.Time).
-// Asi se cae en el mismo instante para todos, sin importar la latencia de cada uno.
+// plataforma que cae un rato despues de pisarla
 public class TemporaryPlatform : MonoBehaviour
 {
     [Tooltip("Identificador unico de la plataforma dentro del nivel (0, 1, 2...).")]
@@ -15,7 +12,7 @@ public class TemporaryPlatform : MonoBehaviour
     public Collider2D solid;
     public SpriteRenderer visual;
 
-    private double fallAt = -1;      // Momento de caída en el reloj de gameplay del nivel
+    private double fallAt = -1;
     private bool reported;
     private Vector3 visualBasePosition;
 
@@ -30,14 +27,15 @@ public class TemporaryPlatform : MonoBehaviour
 
         PlayerController player = collision.collider.GetComponent<PlayerController>();
         if (player == null || !player.HasLocalControl) return;
-        if (player.transform.position.y < transform.position.y) return; // solo si esta parado arriba
+        // solo cuenta si la pisan desde arriba
+        if (player.transform.position.y < transform.position.y) return;
 
         if (LevelNetwork.Instance == null) return;
         reported = true;
         LevelNetwork.Instance.ReportPlatform(id);
     }
 
-    // Lo llaman todos los clientes cuando llega el RPC del Master.
+    // el master manda el momento exacto de la caida (tiempo de Photon) para que todos la vean caer a la vez
     public void ScheduleFall(double fallTime)
     {
         fallAt = fallTime;
@@ -59,21 +57,23 @@ public class TemporaryPlatform : MonoBehaviour
         if (game != null && game.IsWaitingForTeam) return;
         double now = game != null ? game.GameplayTime : PhotonNetwork.Time;
 
+        // tiembla antes de caer
         if (now < fallAt)
         {
-            // Aviso visual local: tiembla antes de caerse
             if (visual != null)
             {
                 visual.transform.localPosition = visualBasePosition +
                     new Vector3(Mathf.Sin(Time.time * 60f) * 0.04f, 0f, 0f);
             }
         }
+        // cayo: sin collider
         else if (now < fallAt + respawnDelay)
         {
             SetSolid(false);
         }
         else
         {
+            // vuelve a aparecer
             ResetNow();
         }
     }

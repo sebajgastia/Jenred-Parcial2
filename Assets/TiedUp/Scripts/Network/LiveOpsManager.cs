@@ -7,18 +7,7 @@ using Unity.Services.Core;
 using Unity.Services.RemoteConfig;
 #endif
 
-// LiveOps: habilitar y deshabilitar niveles en tiempo real, sin publicar una version nueva.
-//
-// Como funciona:
-//  1) La lista de niveles habilitados es una mascara de bits guardada en una Custom Room Property
-//     (NetKeys.LEVEL_MASK_KEY), asi TODOS los jugadores de la sala ven lo mismo.
-//  2) El unico que escribe esa propiedad es el MasterClient (una sola autoridad).
-//  3) El valor sale de Unity Remote Config (key "enabled_levels", por ejemplo "1,2").
-//     Si el paquete de Remote Config no esta instalado, el Master puede probarlo a mano con F5 / F6.
-//
-// Para activar Remote Config: instalar el paquete "Remote Config", linkear el proyecto en
-// Project Settings > Services y agregar TIEDUP_REMOTE_CONFIG en
-// Project Settings > Player > Scripting Define Symbols.
+// el master habilita o deshabilita niveles (Remote Config o F5/F6)
 public class LiveOpsManager : MonoBehaviour
 {
     [Tooltip("Cada cuantos segundos el Master vuelve a pedir la config remota.")]
@@ -56,7 +45,6 @@ public class LiveOpsManager : MonoBehaviour
 
     private void ApplyRemoteConfig(ConfigResponse response)
     {
-        // Solo el Master propaga el cambio al resto del juego (por Room Properties).
         if (!PhotonNetwork.InRoom || !PhotonNetwork.IsMasterClient) return;
 
         string enabled = RemoteConfigService.Instance.appConfig.GetString("enabled_levels", "");
@@ -87,25 +75,23 @@ public class LiveOpsManager : MonoBehaviour
         }
 #endif
 
-        // Prueba manual (simula un cambio de LiveOps): F5 = nivel 1, F6 = nivel 2
         if (Input.GetKeyDown(KeyCode.F5)) ToggleLevel(0);
         if (Input.GetKeyDown(KeyCode.F6)) ToggleLevel(1);
     }
 
+    // prueba rapida: F5 y F6 prenden o apagan niveles
     private void ToggleLevel(int levelIndex)
     {
         if (levelIndex >= NetKeys.LEVEL_SCENES.Length) return;
         SetMask(CurrentMask() ^ (1 << levelIndex));
     }
 
+    // la mascara se guarda en la Room Property
     private static void SetMask(int mask)
     {
         if (mask == CurrentMask()) return;
         RoomProps.Set(NetKeys.LEVEL_MASK_KEY, mask);
-        Debug.Log("[LiveOps] Niveles habilitados: " + Describe(mask));
     }
-
-    // ---------------------------------------------------------------- Consultas (cualquier cliente)
 
     public static int AllLevelsMask()
     {
@@ -122,7 +108,7 @@ public class LiveOpsManager : MonoBehaviour
         return RoomProps.IsBitSet(CurrentMask(), levelIndex);
     }
 
-    // Primer nivel habilitado despues de "afterIndex" (-1 si no hay ninguno).
+    // siguiente nivel habilitado, -1 si no hay
     public static int NextEnabledLevel(int afterIndex)
     {
         for (int i = afterIndex + 1; i < NetKeys.LEVEL_SCENES.Length; i++)

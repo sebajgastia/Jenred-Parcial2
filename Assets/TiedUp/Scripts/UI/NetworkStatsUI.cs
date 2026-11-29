@@ -4,10 +4,7 @@ using UnityEngine.UI;
 using UnityEngine.Localization;
 using UnityEngine.Localization.Settings;
 
-// Datos de red en pantalla (clase Red-Lag):
-//  - PhotonNetwork.GetPing() = RTT en milisegundos.
-//  - Latencia del ultimo paquete recibido = PhotonNetwork.Time - info.SentServerTime.
-//  - F3 muestra el simulador de lag / jitter / perdida de paquetes de Photon.
+// muestra ping y latencia; F3 abre el Lag Simulator de Photon
 public class NetworkStatsUI : MonoBehaviour
 {
     public Text text;

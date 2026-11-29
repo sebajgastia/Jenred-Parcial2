@@ -4,10 +4,8 @@ using System.Text;
 using Newtonsoft.Json;
 using UnityEngine;
 
-// Serializacion y guardado de datos entre sesiones (clase Serializacion / APIs / Cheats).
-// Objeto -> JSON (Newtonsoft) -> encriptacion XOR -> archivo. Y el camino inverso para cargar.
-
 [System.Serializable]
+// datos del jugador que se guardan en disco
 public class PlayerSaveData
 {
     [JsonProperty("nickname")] public string Nickname = "";
@@ -17,34 +15,29 @@ public class PlayerSaveData
     [JsonProperty("player_id")] public string PlayerId;
     [JsonProperty("applied_results")] public List<string> AppliedResults = new List<string>();
 
-    // Constructor vacio (obligatorio para deserializar)
     public PlayerSaveData() { }
 }
 
+// guarda y carga JSON cifrado (Newtonsoft + XOR)
 public static class JsonDataHandler
 {
-    // 1. METODO DE SERIALIZACION (Guardar objeto en archivo JSON encriptado)
     public static void GuardarJSON<T>(string rutaArchivo, T datos, bool preserveBackup = false)
     {
-        // Formatting.None para ahorrar espacio (Indented es mas estetico pero ocupa mas)
         string jsonTexto = JsonConvert.SerializeObject(datos, Formatting.None);
 
-        // Encriptamos para que no sea trivial editar el archivo a mano (cheats)
         string jsonCifrado = SimpleEncryption.ProcesarXOR(jsonTexto);
 
         Directory.CreateDirectory(Path.GetDirectoryName(rutaArchivo));
-        // Preparar el archivo completo antes de reemplazar el guardado válido.
+
+        // se escribe a un temporal para no corromper el archivo si falla
         string temporal = rutaArchivo + ".tmp";
         File.WriteAllText(temporal, jsonCifrado);
         if (File.Exists(rutaArchivo)) File.Replace(temporal, rutaArchivo, preserveBackup ? null : rutaArchivo + ".bak");
         else File.Move(temporal, rutaArchivo);
-        Debug.Log($"Datos serializados correctamente en JSON: {rutaArchivo}");
     }
 
-    // 2. METODO DE DESERIALIZACION (Convertir archivo JSON de vuelta a Objeto)
     public static T CargarJSON<T>(string rutaArchivo) where T : class
     {
-        // Un archivo ausente es normal. Otros fallos se informan al perfil o al lobby.
         string jsonCifrado;
         try { jsonCifrado = File.ReadAllText(rutaArchivo); }
         catch (FileNotFoundException) { return null; }
@@ -56,24 +49,19 @@ public static class JsonDataHandler
     }
 }
 
+// cifrado XOR simple, alcanza para que el archivo no sea editable a mano
 public static class SimpleEncryption
 {
-    // Nuestra clave secreta. Nadie fuera del equipo de desarrollo debe saberla!
     private static char claveSecreta = 'K';
 
-    // Al ser XOR, EL MISMO METODO ENCRIPTA Y DESENCRIPTA
     public static string ProcesarXOR(string datosTexto)
     {
-        // Usamos StringBuilder por rendimiento, para no generar basura en memoria
         StringBuilder resultado = new StringBuilder();
 
-        // Recorremos cada caracter del texto plano o JSON
         for (int i = 0; i < datosTexto.Length; i++)
         {
-            // Aplicamos el operador XOR (el simbolo ^ en C#) entre el caracter y la clave
             char caracterCifrado = (char)(datosTexto[i] ^ claveSecreta);
 
-            // Lo anadimos al resultado
             resultado.Append(caracterCifrado);
         }
 
@@ -81,8 +69,7 @@ public static class SimpleEncryption
     }
 }
 
-// Punto de acceso unico al guardado del jugador local.
-// IMPORTANTE: esto es informacion LOCAL, no viaja por la red (solo el nickname, via Photon).
+// perfil local por nickname: niveles, muertes y mejores tiempos
 public static class SaveSystem
 {
     private static PlayerSaveData data;
@@ -102,9 +89,9 @@ public static class SaveSystem
 
     public static string SaveNicknameKey(string nickname) => (nickname ?? "").Trim();
 
+    // cada nickname tiene su carpeta (hash del nombre)
     private static string NicknameDirectory(string key)
     {
-        // El apodo es texto libre. El hash solo genera un nombre de carpeta estable y seguro.
         using (var sha = System.Security.Cryptography.SHA256.Create())
         {
             byte[] bytes = sha.ComputeHash(Encoding.UTF8.GetBytes(key));
@@ -121,6 +108,7 @@ public static class SaveSystem
         }
     }
 
+    // carga el ultimo nickname usado
     public static void Load()
     {
         string nickname = PlayerPrefs.GetString(LastNicknameKey, "").Trim();
@@ -144,11 +132,12 @@ public static class SaveSystem
         return Save();
     }
 
+    // lee el perfil; si esta roto prueba con el .bak
     private static void LoadNickname(string nickname)
     {
         nickname = nickname.Trim();
         nicknameKey = SaveNicknameKey(nickname);
-        // Se usa el apodo con sus mayúsculas originales como entrada del hash.
+
         profilePath = Path.Combine(Application.persistentDataPath, "nicknames-v2", NicknameDirectory(nicknameKey));
         data = null;
         profileUnreadable = false;
@@ -177,7 +166,7 @@ public static class SaveSystem
         if (data == null) data = new PlayerSaveData();
         if (data.BestTimes == null) data.BestTimes = new List<float>();
         if (data.AppliedResults == null) data.AppliedResults = new List<string>();
-        // Las versiones anteriores guardaban el índice máximo + 1. Las marcas identifican los niveles reales.
+
         data.LevelsCompleted = data.BestTimes.FindAll(time => time > 0f).Count;
         data.Nickname = nickname;
         if (!profileUnreadable && !System.Guid.TryParseExact(data.PlayerId, "N", out _))
@@ -189,6 +178,7 @@ public static class SaveSystem
         if (needsWrite && !profileUnreadable) Save();
     }
 
+    // lee perfiles de versiones anteriores
     private static PlayerSaveData ReadLegacyProfile(string folder)
     {
         try
@@ -202,9 +192,9 @@ public static class SaveSystem
         }
     }
 
+    // pasa un perfil viejo a la carpeta nueva
     private static void ImportLegacyProfile()
     {
-        // El directorio anterior agrupaba variantes. Solo su apodo guardado puede reclamarlo.
         string previousKey = nicknameKey.ToUpperInvariant();
         string previousFolder = Path.Combine(Application.persistentDataPath, "nicknames", NicknameDirectory(previousKey));
         PlayerSaveData previous = ReadLegacyProfile(previousFolder);
@@ -239,7 +229,6 @@ public static class SaveSystem
         }
         if (matches > 1)
         {
-            // No se fusionan récords de perfiles distintos con el mismo nombre.
             profileUnreadable = true;
             data = null;
             Debug.LogWarning("Hay varios perfiles anteriores con este apodo. Conservá los originales y elegí cuál recuperar.");
@@ -263,7 +252,7 @@ public static class SaveSystem
         }
     }
 
-    // Devuelve true si es un nuevo record.
+    // suma el resultado del nivel una sola vez por partida
     public static bool RegisterLevelResult(string matchId, int levelIndex, float time, int deaths)
     {
         PlayerSaveData d = Data;
@@ -280,6 +269,7 @@ public static class SaveSystem
         return Save() && isRecord;
     }
 
+    // mejor tiempo de un nivel, 0 si no hay
     public static float BestTime(int levelIndex)
     {
         PlayerSaveData d = Data;

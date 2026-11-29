@@ -2,22 +2,19 @@ using System.Collections.Generic;
 using Photon.Pun;
 using UnityEngine;
 
-// Avatar de cada jugador.
-//  - El dueño activo y controlador de la vista lee input y simula su avatar.
-//  - Los demas clientes solo reciben su posicion y la INTERPOLAN (clase Red-Lag).
-//  - La soga no es un objeto de red: es un limite de distancia que cada dueño aplica
-//    sobre SU avatar usando la posicion (ya sincronizada) de sus vecinos.
 [RequireComponent(typeof(Rigidbody2D))]
+// avatar de cada jugador: lo simula su dueño y los demas lo interpolan
 public class PlayerController : MonoBehaviourPun, IPunObservable
 {
-    // Lista local de todos los avatares que existen en esta instancia del juego.
+    // lista de todos los avatares de la escena
     public static readonly List<PlayerController> All = new List<PlayerController>();
     public static PlayerController Local { get; private set; }
 
-    // Latencia del ultimo paquete recibido (para mostrar en la UI de red).
+    // latencia del ultimo paquete recibido (se muestra en pantalla)
     public static float LastPacketLatencyMs { get; private set; }
 
-    // animaciones related
+    // la animacion no se manda por red: se sincronizan flags y cada cliente
+    // le pasa los valores a su Animator
     [SerializeField] private Animator animator;
     private bool isMoving;
     private bool isRising;
@@ -64,23 +61,20 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
     private Collider2D col;
     private float localGravityScale;
 
-    // Input (solo dueño)
     private float horizontal;
     private float lastJumpPressedTime = -10f;
     private float lastGroundedTime = -10f;
     private bool facingRight = true;
     private float pendingBounce;
 
-    // Variables para almacenar los datos que llegan de la red
     private Vector2 targetPosition;
     private bool hasNetworkData;
 
-    // Delta sync: solo enviamos cuando algo cambio, o cada X segundos para forzar un sync
     private Vector2 lastSentPosition;
     private byte lastSentFlags = 255;
     private float nextFullSync;
 
-    private const int PACKET_SIZE = 9; // float X (4) + float Y (4) + flags (1)
+    private const int PACKET_SIZE = 9;
     private const byte FLAG_GROUNDED = 1;
     private const byte FLAG_FACING_RIGHT = 2;
     private const byte FLAG_DEAD = 4;
@@ -96,9 +90,9 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
         RefreshPhysicsAuthority(HasLocalControl);
     }
 
+    // el avatar local usa fisica, los remotos son kinematicos y se mueven por interpolacion
     private void RefreshPhysicsAuthority(bool localControl)
     {
-        // PUN permite al Master publicar una vista inactiva, pero eso no le entrega su input.
         if (rb.isKinematic == localControl)
         {
             rb.isKinematic = !localControl;
@@ -151,13 +145,12 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
         InvokeRepeating("RefreshIdentity", 0.5f, 0.5f);
     }
 
-    // Color y nombre salen de datos que Photon ya sincroniza (Custom Player Properties y NickName),
-    // asi que no hace falta mandar nada extra por la red.
     public void ShowNamePlaceholder(string value)
     {
         if (nameLabel != null && photonView.Owner == null) nameLabel.text = value;
     }
 
+    // color, nombre y avatar salen de propiedades que Photon ya sincroniza
     private void RefreshIdentity()
     {
         if (photonView.Owner == null) return;
@@ -193,12 +186,13 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
         }
     }
 
+    // el input solo lo lee el jugador local
     void Update()
     {
         if (!HasLocalControl)
             return;
 
-        bool canMove = !IsDead && !ChatUI.IsTyping && (GameManager.Instance == null || GameManager.Instance.CanMove);
+        bool canMove = !IsDead && (GameManager.Instance == null || GameManager.Instance.CanMove);
 
         if (!canMove)
         {
@@ -214,10 +208,9 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
         if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.W) || Input.GetKeyDown(KeyCode.UpArrow))
         {
             lastJumpPressedTime = Time.time;
-            Debug.Log("[Player] Tecla de salto. grounded=" + IsGrounded + " sinceGrounded=" + (Time.time - lastGroundedTime) + " vy=" + rb.velocity.y);
         }
 
-        // Pozo sin fondo: si caemos por debajo del limite del nivel, morimos.
+        // pozo sin fondo: si cae por debajo del limite, muere
         if (GameManager.Instance != null && transform.position.y < GameManager.Instance.killY)
         {
             Die();
@@ -237,12 +230,12 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
 
         if (IsDead) return;
 
+        // en el suelo se mueve directo, en el aire acelera de a poco
         IsGrounded = CheckGrounded();
         if (IsGrounded) lastGroundedTime = Time.time;
 
         Vector2 velocity = rb.velocity;
 
-        // Movimiento horizontal
         if (IsGrounded)
         {
             velocity.x = horizontal * moveSpeed;
@@ -253,22 +246,20 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
         }
         else
         {
-            // En el aire sin input conservamos impulso (permite balancearse colgado de la soga)
             velocity.x = Mathf.MoveTowards(velocity.x, 0f, airDrag * Time.fixedDeltaTime);
         }
 
-        // Salto (con un poco de tolerancia para que se sienta bien)
+        // salto con coyote time y buffer para que se sienta mejor
         bool wantsJump = Time.time - lastJumpPressedTime <= jumpBufferTime;
         bool canJump = Time.time - lastGroundedTime <= coyoteTime;
         if (wantsJump && canJump)
         {
             velocity.y = jumpVelocity;
-            Debug.Log("[Player] Salto");
             lastJumpPressedTime = -10f;
             lastGroundedTime = -10f;
         }
 
-        // Trampolin
+        // rebote del trampolin
         if (pendingBounce > 0f)
         {
             velocity.y = pendingBounce;
@@ -284,11 +275,7 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
         UpdateAnimation();
     }
 
-    // ------------------------------------------------------------------ Soga
-
-    // La soga une a cada jugador con el del slot anterior y el del siguiente (una cadena).
-    // Es un limite de distancia: si me paso del largo, me saco la velocidad que me aleja
-    // y me acerco a mi vecino. Cada cliente corrige SOLO a su propio avatar.
+    // la soga limita la distancia con el vecino: se saca la velocidad que lo aleja
     private void ApplyRope(ref Vector2 velocity)
     {
         if (!ParticipatesInRope) return;
@@ -301,8 +288,7 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
             float distance = toMe.magnitude;
             if (distance <= ropeLength || distance < 0.001f) continue;
 
-            // Si yo estoy apoyado y mi vecino esta en el aire, yo soy el "ancla":
-            // no me frena a mi, y su propia correccion lo arrastra a el (puedo subirlo tirando).
+            // si yo estoy apoyado y el otro no, es el otro el que se mueve
             if (IsGrounded && !other.IsGrounded) continue;
 
             Vector2 direction = toMe / distance;
@@ -317,7 +303,7 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
         }
     }
 
-    // Dos jugadores estan atados si no hay ningun otro jugador con un slot entre los suyos.
+    // estan atados si no hay otro jugador entre ellos en el orden de la soga
     public bool IsRopeNeighbour(PlayerController other)
     {
         if (other == this || !ParticipatesInRope || !other.ParticipatesInRope ||
@@ -338,13 +324,11 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
     public static int CompareRopeOrder(PlayerController first, PlayerController second)
     {
         int slotOrder = first.Slot.CompareTo(second.Slot);
-        // El actor desempata si todavía no se confirmó el slot de algún jugador.
+
         if (slotOrder != 0) return slotOrder;
         int actorOrder = first.photonView.OwnerActorNr.CompareTo(second.photonView.OwnerActorNr);
         return actorOrder != 0 ? actorOrder : first.photonView.ViewID.CompareTo(second.photonView.ViewID);
     }
-
-    // ------------------------------------------------------------------ Acciones
 
     public void Bounce(float bounceVelocity)
     {
@@ -352,7 +336,7 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
         pendingBounce = bounceVelocity;
     }
 
-    // Solo el dueño decide que murio (el es quien simula su avatar) y le avisa al Master.
+    // solo el dueño decide que murio y le avisa al master
     public void Die()
     {
         if (!HasLocalControl || IsDead) return;
@@ -365,7 +349,7 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
         if (LevelNetwork.Instance != null) LevelNetwork.Instance.ReportDeath();
     }
 
-    // Conciliacion: el Master decide CUANDO reaparece el equipo y cada dueño vuelve a su punto.
+    // el master decide cuando reaparecen y cada dueño vuelve a su punto
     public void Respawn(Vector2 position)
     {
         if (!HasLocalControl) return;
@@ -392,15 +376,13 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
 
     private void OnTriggerEnter2D(Collider2D other)
     {
-        // Cada cliente solo detecta los peligros para SU avatar.
         if (!HasLocalControl) return;
         if (other.GetComponent<Hazard>() != null) Die();
     }
 
     private readonly ContactPoint2D[] groundContacts = new ContactPoint2D[8];
 
-    // Esta en el suelo si algun contacto lo empuja hacia arriba (normal.y alta), o si hay algo solido
-    // justo debajo de los pies. Se usan las dos formas para que no dependa de medidas exactas.
+    // en el suelo si hay un contacto que lo empuja hacia arriba o algo solido justo abajo
     private bool CheckGrounded()
     {
         int count = rb.GetContacts(groundContacts);
@@ -424,15 +406,12 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
         return false;
     }
 
-    // ------------------------------------------------------------------ Red
-
-    // 1. EL INTERCAMBIO DE DATOS (Ocurre segun el SerializationRate de Photon)
-    // Uso OnPhotonSerializeView porque la posicion cambia todo el tiempo: es estado continuo.
+    // paquete de 9 bytes: x (4), y (4) y flags (1).
+    // solo se manda si algo cambio o cada 2 segundos
     public void OnPhotonSerializeView(PhotonStream stream, PhotonMessageInfo info)
     {
         if (stream.IsWriting)
         {
-            // El dueño del objeto envia los datos reales de su Rigidbody
             Vector2 position = rb.position;
             byte flags = 0;
             if (IsGrounded) flags |= FLAG_GROUNDED;
@@ -442,30 +421,28 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
             if (isMoving) flags |= FLAG_MOVING;
             if (isRising) flags |= FLAG_RISING;
 
-            // Compresion Delta: si no cambio nada, no mandamos nada (salvo un sync cada 2 segundos)
             bool changed = (position - lastSentPosition).sqrMagnitude > 0.0001f || flags != lastSentFlags;
             if (changed || Time.time > nextFullSync)
             {
-                // Paquete compacto de 9 bytes armado a mano con BitConverter
-                byte[] _writeBuffer = new byte[PACKET_SIZE];
-                // Posicion X en los primeros 4 bytes
-                System.BitConverter.TryWriteBytes(new System.Span<byte>(_writeBuffer, 0, 4), position.x);
-                // Posicion Y en los 4 siguientes
-                System.BitConverter.TryWriteBytes(new System.Span<byte>(_writeBuffer, 4, 4), position.y);
-                // Los estados (apoyado, direccion, muerto) entran en un solo byte usando una mascara
-                _writeBuffer[8] = flags;
+                byte[] writeBuffer = new byte[PACKET_SIZE];
 
-                stream.SendNext(_writeBuffer);
+                System.BitConverter.TryWriteBytes(new System.Span<byte>(writeBuffer, 0, 4), position.x);
+
+                System.BitConverter.TryWriteBytes(new System.Span<byte>(writeBuffer, 4, 4), position.y);
+
+                writeBuffer[8] = flags;
+
+                stream.SendNext(writeBuffer);
 
                 lastSentPosition = position;
                 lastSentFlags = flags;
-                // Actualizar el tiempo para forzar un sync cada X segundos aunque no cambie nada
+
                 nextFullSync = Time.time + 2.0f;
             }
         }
         else
         {
-            // Los clientes remotos reciben la posicion del dueño
+            // los demas clientes guardan el destino y lo interpolan
             byte[] readBuffer = (byte[])stream.ReceiveNext();
             float x = System.BitConverter.ToSingle(readBuffer, 0);
             float y = System.BitConverter.ToSingle(readBuffer, 4);
@@ -487,25 +464,23 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
                 transform.position = targetPosition;
             }
 
-            // info.SentServerTime nos dice CUANDO se envio el paquete segun el reloj de Photon
+            // latencia = tiempo actual - momento en que se envio
             double latency = PhotonNetwork.Time - info.SentServerTime;
             LastPacketLatencyMs = (float)latency * 1000f;
         }
     }
 
-    // 2. LA INTERPOLACION (Ocurre en el FixedUpdate para respetar el ciclo de fisicas)
+    // si esta muy lejos se teletransporta (respawn), si no se suaviza
     private void InterpolateRemote()
     {
         if (!hasNetworkData) return;
 
-        // Si la diferencia es muy grande (respawn), teletransportamos en vez de suavizar.
         if ((targetPosition - rb.position).sqrMagnitude > snapDistance * snapDistance)
         {
             rb.position = targetPosition;
             return;
         }
 
-        // Suaviza el movimiento hacia la ultima posicion de red recibida
         Vector2 nextPosition = Vector2.Lerp(rb.position, targetPosition, Time.fixedDeltaTime * interpolationSpeed);
         rb.MovePosition(nextPosition);
     }

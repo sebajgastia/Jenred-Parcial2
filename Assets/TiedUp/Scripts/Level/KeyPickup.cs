@@ -1,8 +1,6 @@
 using UnityEngine;
 
-// Objeto colgando / llave.
-// Dos jugadores pueden tocarla casi al mismo tiempo: los dos le avisan al Master y
-// el Master se queda con el primer aviso que le llega. El resultado va a una Room Property.
+// el jugador local avisa y el master decide quien la agarro
 public class KeyPickup : MonoBehaviour
 {
     [Tooltip("Identificador unico de la llave dentro del nivel (0, 1, 2...).")]
@@ -21,7 +19,6 @@ public class KeyPickup : MonoBehaviour
 
     void Update()
     {
-        // Animacion local (flotar), no se sincroniza.
         if (visual == null || Collected) return;
         Vector3 p = visual.transform.localPosition;
         p.y = baseY + Mathf.Sin(Time.time * 3f) * 0.12f;
@@ -35,7 +32,6 @@ public class KeyPickup : MonoBehaviour
 
     private void OnTriggerStay2D(Collider2D other)
     {
-        // Un contacto que empezó justo antes de la pausa se puede volver a reportar al reanudar.
         TryReportPickup(other);
     }
 
@@ -47,6 +43,7 @@ public class KeyPickup : MonoBehaviour
         if (player == null || !player.HasLocalControl) return;
         if (LevelNetwork.Instance != null)
         {
+            // como maximo un aviso cada 0.3s
             nextReportTime = Time.time + 0.3f;
             LevelNetwork.Instance.ReportKey(id);
         }
