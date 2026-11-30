@@ -9,8 +9,9 @@ using UnityEngine.Localization.Settings;
 // dropdown para cambiar el idioma
 public sealed class LanguageDropdown : MonoBehaviour
 {
-    private static readonly string[] LocaleCodes = { "en-GB", "es-AR", "pt-BR" };
-    private static readonly string[] LocaleNames = { "English (UK)", "Español (Argentina)", "Português (Brasil)" };
+    private const string LocalePreferenceKey = "selected-locale";
+    private static readonly string[] LocaleCodes = { "en-GB", "es-AR" };
+    private static readonly string[] LocaleNames = { "English (UK)", "Español (Argentina)" };
     private readonly List<Locale> options = new List<Locale>();
     private TMP_Dropdown dropdown;
     private Coroutine initialization;
@@ -62,8 +63,12 @@ public sealed class LanguageDropdown : MonoBehaviour
 
     private void SelectLocale(int index)
     {
-        if (index >= 0 && index < options.Count)
-            LocalizationSettings.SelectedLocale = options[index];
+        if (index < 0 || index >= options.Count) return;
+
+        Locale locale = options[index];
+        LocalizationSettings.SelectedLocale = locale;
+        PlayerPrefs.SetString(LocalePreferenceKey, locale.Identifier.Code);
+        PlayerPrefs.Save();
     }
 
     private void RefreshSelection(Locale locale)

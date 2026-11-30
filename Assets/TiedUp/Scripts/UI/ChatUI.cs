@@ -4,15 +4,15 @@ using ExitGames.Client.Photon;
 using Photon.Pun;
 using Photon.Realtime;
 using UnityEngine;
-using UnityEngine.UI;
+using TMPro;
 using UnityEngine.Localization;
 using UnityEngine.Localization.Settings;
 
 // chat de texto: cada mensaje viaja por RaiseEvent a todos los jugadores
 public class ChatUI : MonoBehaviour, IOnEventCallback
 {
-    public Text logText;
-    public InputField input;
+    public TMP_Text logText;
+    public TMP_InputField input;
     // en el nivel Enter abre el chat y no se puede mover mientras se escribe
     public bool gameMode = false;
     public int maxLines = 7;
@@ -103,7 +103,7 @@ public class ChatUI : MonoBehaviour, IOnEventCallback
 
             TimeSpan stamp = TimeSpan.FromSeconds(sentTime);
             string line = string.Format("<color=#999999>[{0:00}:{1:00}:{2:00}]</color> <color=#{3}>{4}:</color> {5}",
-                stamp.Hours, stamp.Minutes, stamp.Seconds, color, nick, text);
+                stamp.Hours, stamp.Minutes, stamp.Seconds, color, LocalizedUi.EscapeRichText(nick), LocalizedUi.EscapeRichText(text));
 
             AddLine(sentTime, line);
         }
@@ -138,7 +138,7 @@ public class ChatUI : MonoBehaviour, IOnEventCallback
         {
             ChatLine line = lines[i];
             all += line.SystemKey == null ? line.Text :
-                "<color=#cccc66>" + LocalizedUi.Text("Network", line.SystemKey, "nickname", line.Text) + "</color>";
+                "<color=#cccc66>" + LocalizedUi.Text("Network", line.SystemKey, "nickname", LocalizedUi.EscapeRichText(line.Text)) + "</color>";
             if (i < lines.Count - 1) all += "\n";
         }
         logText.text = all;

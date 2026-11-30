@@ -16,7 +16,6 @@ MonoBehaviour:
   m_Tables:
   - {fileID: 11400000, guid: 0b626c2e480a9304da4c8f9e7f6f0192, type: 2}
   - {fileID: 11400000, guid: ca51ca7cc048b9c40ab91c89eb470090, type: 2}
-  - {fileID: 11400000, guid: 51dd5be60a891c647b3ee7a85f7406dc, type: 2}
   m_Extensions: []
   m_Group: String Table
   references:

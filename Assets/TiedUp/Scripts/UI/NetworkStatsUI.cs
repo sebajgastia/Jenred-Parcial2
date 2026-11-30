@@ -1,13 +1,13 @@
 using Photon.Pun;
 using UnityEngine;
-using UnityEngine.UI;
+using TMPro;
 using UnityEngine.Localization;
 using UnityEngine.Localization.Settings;
 
 // muestra ping y latencia; F3 abre el Lag Simulator de Photon
 public class NetworkStatsUI : MonoBehaviour
 {
-    public Text text;
+    public TMP_Text text;
     [Tooltip("Componente PhotonLagSimulationGui (se prende y apaga con F3).")]
     public Behaviour lagSimulationGui;
 

@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: Localization Settings
   m_EditorClassIdentifier: 
   m_StartupSelectors:
+  - rid: 5964110158594310171
   - rid: 5964110158594310170
   m_AvailableLocales:
     rid: 5964110158594310149
@@ -177,3 +178,7 @@ MonoBehaviour:
       data:
         m_LocaleId:
           m_Code: en-GB
+    - rid: 5964110158594310171
+      type: {class: PlayerPrefLocaleSelector, ns: UnityEngine.Localization.Settings, asm: Unity.Localization}
+      data:
+        m_PlayerPreferenceKey: selected-locale

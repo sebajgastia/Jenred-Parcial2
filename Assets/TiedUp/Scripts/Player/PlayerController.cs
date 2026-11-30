@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Photon.Pun;
+using TMPro;
 using UnityEngine;
 
 [RequireComponent(typeof(Rigidbody2D))]
@@ -45,7 +46,7 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
 
     [Header("Visual")]
     public SpriteRenderer body;
-    public TextMesh nameLabel;
+    public TMP_Text nameLabel;
 
     public int Slot { get; private set; }
     public bool IsGrounded { get; private set; }

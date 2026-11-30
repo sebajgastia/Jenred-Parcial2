@@ -2,6 +2,7 @@ using System.Collections;
 using ExitGames.Client.Photon;
 using Photon.Pun;
 using Photon.Realtime;
+using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -29,10 +30,11 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
     public string blockPrefabName = "MovableBlock";
 
     [Header("HUD")]
-    public Text timerText;
-    public Text infoText;
-    public Text centerText;
-    public Text statusText;
+    public TMP_Text timerText;
+    public TMP_Text infoText;
+    public TMP_Text centerText;
+    public TMP_Text statusText;
+    [SerializeField] private TMP_FontAsset resultHeadingFont;
     public ChatUI chat;
 
     public bool LevelFinished { get; private set; }
@@ -410,7 +412,7 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
     private void RenderLevelResult()
     {
         if (centerText == null) return;
-        centerText.text = LocalizedUi.Text("Results", "level.completed", "level", displayedResult.LevelIndex + 1) + "\n" +
+        centerText.text = FormatResultHeading(LocalizedUi.Text("Results", "level.completed", "level", displayedResult.LevelIndex + 1)) + "\n" +
             LocalizedUi.Text("Common", "stats.time", "time", FormatTime(displayedResult.Time)) + "   " +
             LocalizedUi.Text("Common", "stats.deaths", "deaths", displayedResult.Deaths);
         if (displayedRecord) centerText.text += "\n" + LocalizedUi.Text("Results", "level.new_record");
@@ -520,7 +522,7 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
         centerText.rectTransform.SetParent(panel, false);
         StretchVictoryRect(centerText.rectTransform, new Vector2(40f, 32f), new Vector2(-40f, -32f));
         centerText.color = Color.white;
-        centerText.supportRichText = true;
+        centerText.richText = true;
         UpdateFinalVictory(PhotonNetwork.Time);
     }
 
@@ -542,12 +544,20 @@ public class GameManager : MonoBehaviourPunCallbacks, IOnEventCallback
         int levels = RoomProps.GetInt(NetKeys.MATCH_LEVELS_KEY, 0);
         float time = (float)RoomProps.GetDouble(NetKeys.MATCH_TIME_KEY, 0);
         int deaths = RoomProps.GetInt(NetKeys.MATCH_DEATHS_KEY, 0);
-        centerText.text = "<size=76>" + LocalizedUi.Text("Results", "victory.title") + "</size>\n" +
-            "<size=40>" + LocalizedUi.Text("Results", "victory.description") + "</size>\n\n<size=36>" +
+        centerText.text = "<size=119%>" + FormatResultHeading(LocalizedUi.Text("Results", "victory.title")) + "</size>\n" +
+            "<size=63%>" + LocalizedUi.Text("Results", "victory.description") + "</size>\n\n<size=56%>" +
             LocalizedUi.Text("Results", "stats.levels_completed", "levels", levels) + "\n" +
             LocalizedUi.Text("Results", "stats.total_time", "time", FormatTime(time)) + "\n" +
-            LocalizedUi.Text("Results", "stats.total_deaths", "deaths", deaths) + "</size>\n\n<size=32>" +
+            LocalizedUi.Text("Results", "stats.total_deaths", "deaths", deaths) + "</size>\n\n<size=50%>" +
             LocalizedUi.Text("Results", "victory.return_countdown", "seconds", seconds) + "</size>";
+    }
+
+    private string FormatResultHeading(string title)
+    {
+        if (resultHeadingFont == null) return title;
+        if (resultHeadingFont.hashCode == 0) resultHeadingFont.ReadFontAssetDefinition();
+        MaterialReferenceManager.AddFontAsset(resultHeadingFont);
+        return $"<font=\"{resultHeadingFont.name}\">{title}</font>";
     }
 
     private void ScheduleAdvance()

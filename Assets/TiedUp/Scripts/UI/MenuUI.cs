@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using Photon.Pun;
 using Photon.Realtime;
+using TMPro;
 using UnityEngine;
 using UnityEngine.Localization;
 using UnityEngine.Localization.Components;
@@ -18,31 +19,30 @@ public class MenuUI : MonoBehaviour
     public GameObject panelRoom;
 
     [Header("Lobby")]
-    public InputField nicknameInput;
+    public TMP_InputField nicknameInput;
     public Button randomNicknameButton;
-    public InputField roomNameInput;
+    public TMP_InputField roomNameInput;
     public Button createRoomButton;
     public Button quickPlayButton;
     public Transform roomListContainer;
-    public Text saveInfoText;
+    public TMP_Text saveInfoText;
 
     [Header("Sala")]
-    public Text roomTitleText;
-    public Text playersText;
-    public Text levelsText;
+    public TMP_Text roomTitleText;
+    public TMP_Text playersText;
+    public TMP_Text levelsText;
     public Button startButton;
     public Button leaveButton;
 
     [Header("General")]
-    public Text statusText;
+    public TMP_Text statusText;
     public NicknameApi nicknameApi;
     public int minPlayersToStart = NetKeys.MIN_PLAYERS;
 
     private PhotonManager photon;
-    private Font uiFont;
     private Button continueButton;
     private Button nextCheckpointButton;
-    private Text checkpointInfo;
+    private TMP_Text checkpointInfo;
     private string selectedMatchId;
     private Func<string> renderStatus;
 
@@ -52,11 +52,11 @@ public class MenuUI : MonoBehaviour
     [SerializeField] private Sprite ajolote;
     [SerializeField] private Sprite ranitaLila;
     [SerializeField] private Sprite rowButtonSprite;
+    [SerializeField] private TMP_FontAsset roomRowFont;
 
     void Start()
     {
         photon = PhotonManager.Instance;
-        uiFont = statusText != null ? statusText.font : null;
         CreateCheckpointControls();
 
         if (nicknameInput != null)
@@ -189,31 +189,46 @@ public class MenuUI : MonoBehaviour
             RoomInfo info = pair.Value;
             if (!info.IsOpen || !info.IsVisible) continue;
 
-            GameObject row = DefaultControls.CreateButton(new DefaultControls.Resources());
-            row.transform.SetParent(roomListContainer, false);
+            var row = new GameObject("Room Button", typeof(RectTransform), typeof(Image), typeof(Button));
+            var rowRect = (RectTransform)row.transform;
+            rowRect.SetParent(roomListContainer, false);
+            rowRect.sizeDelta = new Vector2(160f, 30f);
 
             Image rowImage = row.GetComponent<Image>();
-            if (rowImage != null && rowButtonSprite != null)
-            {
-                rowImage.sprite = rowButtonSprite;
-                rowImage.type = Image.Type.Sliced;
-                rowImage.pixelsPerUnitMultiplier = 4f;
-            }
+            rowImage.sprite = rowButtonSprite;
+            rowImage.type = Image.Type.Sliced;
+            if (rowButtonSprite != null) rowImage.pixelsPerUnitMultiplier = 4f;
+
+            Button button = row.GetComponent<Button>();
+            button.targetGraphic = rowImage;
 
             LayoutElement layout = row.AddComponent<LayoutElement>();
             layout.minHeight = 48f;
             layout.preferredHeight = 48f;
 
-            Text label = row.GetComponentInChildren<Text>();
-            if (label != null)
-            {
-                if (uiFont != null) label.font = uiFont;
-                label.fontSize = 24;
-                label.text = LocalizedUi.Text("Lobby", "rooms.entry", "roomName", PhotonManager.DisplayRoomName(info),
-                    "players", info.PlayerCount, "capacity", info.MaxPlayers);
-            }
+            var labelObject = new GameObject("Label", typeof(RectTransform));
+            var labelRect = (RectTransform)labelObject.transform;
+            labelRect.SetParent(row.transform, false);
+            labelRect.anchorMin = Vector2.zero;
+            labelRect.anchorMax = Vector2.one;
+            labelRect.offsetMin = Vector2.zero;
+            labelRect.offsetMax = Vector2.zero;
+            var label = labelObject.AddComponent<TextMeshProUGUI>();
+            label.font = roomRowFont;
+            label.color = new Color32(50, 50, 50, 255);
+            label.alignment = TextAlignmentOptions.Center;
+            label.enableAutoSizing = true;
+            label.fontSizeMin = 16;
+            label.fontSizeMax = 24;
+            label.fontSize = 24;
+            label.enableWordWrapping = false;
+            label.overflowMode = TextOverflowModes.Ellipsis;
+            label.richText = false;
+            label.raycastTarget = false;
+            label.text = LocalizedUi.Text("Lobby", "rooms.entry", "roomName", PhotonManager.DisplayRoomName(info),
+                "players", info.PlayerCount, "capacity", info.MaxPlayers);
 
-            row.GetComponent<Button>().onClick.AddListener(() => { if (photon != null) photon.JoinRoom(info); });
+            button.onClick.AddListener(() => { if (photon != null) photon.JoinRoom(info); });
         }
     }
 
@@ -246,7 +261,7 @@ public class MenuUI : MonoBehaviour
             {
                 int slot = RoomProps.GetSlot(p);
                 string color = ColorUtility.ToHtmlStringRGB(NetKeys.ColorOfSlot(slot));
-                text += "<color=#" + color + ">■ " + p.NickName + "</color>";
+                text += "<color=#" + color + ">■ " + LocalizedUi.EscapeRichText(p.NickName) + "</color>";
                 if (p.IsMasterClient) text += "  " + LocalizedUi.Text("Lobby", "players.master");
                 if (p.IsLocal) text += "  " + LocalizedUi.Text("Lobby", "players.local");
                 if (p.IsInactive) text += "  " + LocalizedUi.Text("Lobby", "players.disconnected");
@@ -310,27 +325,27 @@ public class MenuUI : MonoBehaviour
         start.anchoredPosition = center - Vector2.right * (halfWidth + 12f) / 2f;
         resume.anchoredPosition = center + Vector2.right * (halfWidth + 12f) / 2f;
 
-        Text startLabel = startButton.GetComponentInChildren<Text>(true);
-        Text resumeLabel = continueButton.GetComponentInChildren<Text>(true);
+        TMP_Text startLabel = startButton.GetComponentInChildren<TMP_Text>(true);
+        TMP_Text resumeLabel = continueButton.GetComponentInChildren<TMP_Text>(true);
         nextCheckpointButton = Instantiate(continueButton, start.parent);
         nextCheckpointButton.name = "Otro guardado";
         nextCheckpointButton.onClick = new Button.ButtonClickedEvent();
         nextCheckpointButton.onClick.AddListener(() => RefreshCheckpoint(true));
         ((RectTransform)nextCheckpointButton.transform).anchoredPosition = center + Vector2.down * 245f;
-        Text nextLabel = nextCheckpointButton.GetComponentInChildren<Text>(true);
+        TMP_Text nextLabel = nextCheckpointButton.GetComponentInChildren<TMP_Text>(true);
         LocalizeSaveButton(startLabel, "game.new", "New game");
         LocalizeSaveButton(resumeLabel, "game.continue", "Continue game");
         LocalizeSaveButton(nextLabel, "game.next_save", "Next saved game");
 
         checkpointInfo = Instantiate(levelsText, start.parent);
         checkpointInfo.name = "Progreso guardado";
-        checkpointInfo.supportRichText = false;
+        checkpointInfo.richText = false;
         checkpointInfo.raycastTarget = false;
         checkpointInfo.rectTransform.anchoredPosition = center + Vector2.down * 168f;
         checkpointInfo.rectTransform.sizeDelta = new Vector2(560f, 120f);
     }
 
-    private static void LocalizeSaveButton(Text label, string key, string englishPreview)
+    private static void LocalizeSaveButton(TMP_Text label, string key, string englishPreview)
     {
         if (label == null) return;
         label.fontSize = 24;

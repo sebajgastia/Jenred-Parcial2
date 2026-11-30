@@ -7,6 +7,12 @@ using UnityEngine.ResourceManagement.AsyncOperations;
 // busca un texto en la tabla de idiomas
 internal static class LocalizedUi
 {
+    internal static string EscapeRichText(string value)
+    {
+        // Isolate each opening bracket so input cannot supply a tag, including </noparse>.
+        return (value ?? "").Replace("<", "<noparse><</noparse>");
+    }
+
     public static IFormatProvider FormatProvider
     {
         get
