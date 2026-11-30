@@ -83,6 +83,10 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
     [SerializeField] private SpriteRenderer avatarIcon;
     [SerializeField] private Sprite[] avatarSprites;
 
+    // despues de reaparecer los companeros tardan en llegar a su punto, no se tira de la soga
+    private const float RopeGraceTime = 1f;
+    private float ropeFreeUntil;
+
     private void Awake()
     {
         rb = GetComponent<Rigidbody2D>();
@@ -279,7 +283,7 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
     // la soga limita la distancia con el vecino: se saca la velocidad que lo aleja
     private void ApplyRope(ref Vector2 velocity)
     {
-        if (!ParticipatesInRope) return;
+        if (!ParticipatesInRope || Time.time < ropeFreeUntil) return;
         for (int i = 0; i < All.Count; i++)
         {
             PlayerController other = All[i];
@@ -356,6 +360,7 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
         if (!HasLocalControl) return;
 
         SetDead(false);
+        ropeFreeUntil = Time.time + RopeGraceTime;
         rb.position = position;
         transform.position = position;
         rb.velocity = Vector2.zero;
