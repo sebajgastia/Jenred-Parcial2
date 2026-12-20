@@ -81,7 +81,7 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
     private const byte FLAG_DEAD = 4;
 
     [SerializeField] private SpriteRenderer avatarIcon;
-    [SerializeField] private Sprite[] avatarSprites;
+    private string avatarIdSolicitado;
 
     // despues de reaparecer los companeros tardan en llegar a su punto, no se tira de la soga
     private const float RopeGraceTime = 1f;
@@ -174,21 +174,23 @@ public class PlayerController : MonoBehaviourPun, IPunObservable
         }
 
         if (nameLabel != null) nameLabel.text = photonView.Owner.NickName;
-        if (avatarIcon != null && avatarSprites.Length > 0)
+        if (avatarIcon == null) return;
+
+        photonView.Owner.CustomProperties.TryGetValue(NetKeys.AVATAR_KEY, out object value);
+        string avatarId = value as string;
+
+        if (avatarIdSolicitado == avatarId) return;
+
+        avatarIdSolicitado = avatarId;
+        avatarIcon.sprite = null;
+
+        if (string.IsNullOrEmpty(avatarId)) return;
+
+        StartCoroutine(NicknameApi.CargarIconoPokemon(avatarId, icono =>
         {
-            string avatarId = "rana";
-
-            if (photonView.Owner.CustomProperties.TryGetValue(NetKeys.AVATAR_KEY, out object value)
-                && value is string selectedId)
-            {
-                avatarId = selectedId;
-            }
-
-            Sprite selectedSprite = System.Array.Find(
-                avatarSprites, sprite => sprite != null && sprite.name == avatarId);
-
-            avatarIcon.sprite = selectedSprite ?? avatarSprites[0];
-        }
+            if (avatarIcon != null && avatarIdSolicitado == avatarId)
+                avatarIcon.sprite = icono;
+        }));
     }
 
     // el input solo lo lee el jugador local

@@ -3040,7 +3040,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &876430568
 RectTransform:
   m_ObjectHideFlags: 0
@@ -4524,7 +4524,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &1225803619
 RectTransform:
   m_ObjectHideFlags: 0
@@ -5793,7 +5793,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &1394184281
 RectTransform:
   m_ObjectHideFlags: 0
@@ -6101,10 +6101,6 @@ MonoBehaviour:
   nicknameApi: {fileID: 1491288241}
   minPlayersToStart: 2
   avatarPreview: {fileID: 1953638464}
-  rana: {fileID: 21300000, guid: 88be5a683ca33d34cb35c30930ea398c, type: 3}
-  sapo: {fileID: 21300000, guid: 4dceedade8233224e987024c45535ce6, type: 3}
-  ajolote: {fileID: 21300000, guid: e8d629c699f0e3e489cdc78438159ca5, type: 3}
-  ranitaLila: {fileID: 21300000, guid: 27e28db642ea9d442aceb6660c30a2d7, type: 3}
   rowButtonSprite: {fileID: -4274051472841485391, guid: 9e624d1f2d043dc4f99bc810cc57ddd6, type: 3}
   roomRowFont: {fileID: 11400000, guid: 6e9705963c3040e4a805261ff395c3d2, type: 2}
 --- !u!114 &1491288241
@@ -6358,7 +6354,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &1559423181
 RectTransform:
   m_ObjectHideFlags: 0
@@ -6489,7 +6485,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!224 &1592469973
 RectTransform:
   m_ObjectHideFlags: 0

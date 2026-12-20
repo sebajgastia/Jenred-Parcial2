@@ -211,7 +211,7 @@ public class PhotonManager : MonoBehaviourPunCallbacks
 
         Room joinedRoom = PhotonNetwork.CurrentRoom;
         SetStatus("Network", "room.joined", "roomName", (Func<string>)(() => DisplayRoomName(joinedRoom)));
-        string avatarId = PlayerPrefs.GetString(SaveSystem.AvatarPreferenceKey, "rana");
+        string avatarId = PlayerPrefs.GetString(SaveSystem.AvatarPreferenceKey, string.Empty);
 
         PhotonNetwork.LocalPlayer.SetCustomProperties(new Hashtable
         {

@@ -47,10 +47,7 @@ public class MenuUI : MonoBehaviour
     private Func<string> renderStatus;
 
     [SerializeField] private Image avatarPreview;
-    [SerializeField] private Sprite rana;
-    [SerializeField] private Sprite sapo;
-    [SerializeField] private Sprite ajolote;
-    [SerializeField] private Sprite ranitaLila;
+    private string avatarMostrado;
     [SerializeField] private Sprite rowButtonSprite;
     [SerializeField] private TMP_FontAsset roomRowFont;
 
@@ -82,7 +79,7 @@ public class MenuUI : MonoBehaviour
             photon.OnStatus += SetStatus;
             SetStatus(photon.LastStatus);
         }
-        ShowAvatar(PlayerPrefs.GetString(SaveSystem.AvatarPreferenceKey, "rana"));
+        ShowAvatar(PlayerPrefs.GetString(SaveSystem.AvatarPreferenceKey, string.Empty));
         RefreshSaveInfo();
         ShowCurrentPanel();
         LocalizationSettings.SelectedLocaleChanged += RefreshLanguage;
@@ -144,7 +141,7 @@ public class MenuUI : MonoBehaviour
     {
         photon?.SetNickname(value);
         if (nicknameInput != null) nicknameInput.SetTextWithoutNotify(SaveSystem.Data.Nickname);
-        ShowAvatar(PlayerPrefs.GetString(SaveSystem.AvatarPreferenceKey, "rana"));
+        ShowAvatar(PlayerPrefs.GetString(SaveSystem.AvatarPreferenceKey, string.Empty));
         RefreshSaveInfo();
     }
 
@@ -154,10 +151,13 @@ public class MenuUI : MonoBehaviour
         if (nicknameApi == null) return;
         SetStatus(() => LocalizedUi.Text("Menu", "nickname.requesting"));
         nicknameApi.RequestRandomNickname(
-            nombre =>
-            {
-                if (PhotonNetwork.InLobby) OnNicknameEdited(nombre);
-            },
+           nombre =>
+           {
+               if (!PhotonNetwork.InLobby) return;
+
+               OnNicknameEdited(nombre);
+               ChooseAvatar(nicknameApi.PokemonIdElegido.ToString());
+           },
             error =>
             {
                 SetStatus(() => LocalizedUi.Text("Menu", "nickname.request_failed"));
@@ -406,23 +406,18 @@ public class MenuUI : MonoBehaviour
     }
     private void ShowAvatar(string id)
     {
-        if (avatarPreview == null)
-            return;
+        if (avatarPreview == null) return;
+        if (avatarMostrado == id && avatarPreview.enabled) return;
 
-        switch (id)
+        avatarMostrado = id;
+        avatarPreview.enabled = false;
+
+        StartCoroutine(NicknameApi.CargarIconoPokemon(id, icono =>
         {
-            case "sapo":
-                avatarPreview.sprite = sapo;
-                break;
-            case "ajolote":
-                avatarPreview.sprite = ajolote;
-                break;
-            case "ranita_lila":
-                avatarPreview.sprite = ranitaLila;
-                break;
-            default:
-                avatarPreview.sprite = rana;
-                break;
-        }
+            if (avatarPreview == null || avatarMostrado != id || icono == null) return;
+
+            avatarPreview.sprite = icono;
+            avatarPreview.enabled = true;
+        }));
     }
 }
