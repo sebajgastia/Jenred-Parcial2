@@ -213,7 +213,7 @@ namespace ExitGames.Client.Photon
         [DllImport("__Internal")]
         private static extern int SocketError (int socketInstance, byte[] ptr, int length);
 
-        private int m_NativeRef = 0;
+        private int m_NativeRef = -1; // -1: not created, 0 is a valid id
 
         // TODO: discuss if we need this anymore?!
         public bool ConnectedOLD
@@ -241,12 +241,17 @@ namespace ExitGames.Client.Photon
         public void Connect()
         {
             m_NativeRef = SocketCreate (this.Url.ToString(), this.protocols, OpenCallbackStatic, RecvCallbackStatic, ErrorCallbackStatic, CloseCallbackStatic);
+            if (m_NativeRef < 0)
+            {
+                throw new InvalidOperationException("Creating the browser WebSocket failed (see the browser console)");
+            }
             instances[m_NativeRef] = this;
         }
 
         public void Close()
         {
             SocketClose(m_NativeRef);
+            instances.Remove(m_NativeRef); // the callbacks below ignore the ids which are not in the map
         }
 
 
@@ -259,7 +264,11 @@ namespace ExitGames.Client.Photon
         [MonoPInvokeCallback(typeof(Action<int, IntPtr, int>))]
         public static void RecvCallbackStatic(int instance, IntPtr p, int len)
         {
-            instances[instance].RecvCallbackInstance(p, len);
+            WebSocket ws;
+            if (instances.TryGetValue(instance, out ws))
+            {
+                ws.RecvCallbackInstance(p, len);
+            }
         }
 
         private byte[] receiveBuffer;
@@ -280,7 +289,11 @@ namespace ExitGames.Client.Photon
         [MonoPInvokeCallback(typeof(Action<int>))]
         public static void OpenCallbackStatic(int instance)
         {
-            instances[instance].OpenCallbackInstance();
+            WebSocket ws;
+            if (instances.TryGetValue(instance, out ws))
+            {
+                ws.OpenCallbackInstance();
+            }
         }
 
         public void OpenCallbackInstance()
@@ -320,7 +333,11 @@ namespace ExitGames.Client.Photon
                     break;
             }
 
-            instances[instance].ErrorCallbackInstance(code, msg);
+            WebSocket ws;
+            if (instances.TryGetValue(instance, out ws))
+            {
+                ws.ErrorCallbackInstance(code, msg);
+            }
         }
 
         public void ErrorCallbackInstance(int code, string msg)
@@ -334,7 +351,11 @@ namespace ExitGames.Client.Photon
         public static void CloseCallbackStatic(int instance, int code)
         {
             string msg = "n/a from jslib";
-            instances[instance].CloseCallbackInstance(code, msg);
+            WebSocket ws;
+            if (instances.TryGetValue(instance, out ws))
+            {
+                ws.CloseCallbackInstance(code, msg);
+            }
         }
 
         public void CloseCallbackInstance(int code, string msg)

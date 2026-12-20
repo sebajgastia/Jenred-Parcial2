@@ -5,8 +5,16 @@ SocketCreate: function(url, protocols, openCallback, recvCallback, errorCallback
 {
     var str = UTF8ToString(url);
     var prot = UTF8ToString(protocols);
+    var ws;
+    try {
+        ws = new WebSocket(str, [prot]);
+    } catch (e) {
+        // e.g. SecurityError (ws:// from an https page, blocked port) or SyntaxError (bad url)
+        console.error('PhotonWebSocket: new WebSocket() error:', e);
+        return -1;
+    }
     var socket = {
-        socket: new WebSocket(str, [prot]),
+        socket: ws,
         error: null,
         sendBufForShared: null,
         send: typeof(SharedArrayBuffer) == "function" ? // SharedArrayBuffer is available and will not crash in 'isinstance' check
@@ -37,11 +45,18 @@ SocketCreate: function(url, protocols, openCallback, recvCallback, errorCallback
         if (e.data instanceof ArrayBuffer)
         {
             const b = e.data;
-            const ptr = _malloc(b.byteLength);
-            const dataHeap = new Int8Array(HEAPU8.buffer, ptr, b.byteLength);
-            dataHeap.set(new Int8Array(b));
-            {{{ makeDynCall('viii', 'recvCallback') }}}(instance, ptr, b.byteLength);
-            _free(ptr);
+            const ptr = _malloc(b.byteLength) >>> 0; // above 2GB, the i32 is negative in js
+            if (!ptr) {
+                console.error('PhotonWebSocket: out of memory, can\'t allocate ' + b.byteLength + ' bytes (heap ' + (HEAPU8.length >>> 20) + ' MB), message dropped');
+                return;
+            }
+            try {
+                const dataHeap = new Int8Array(HEAPU8.buffer, ptr, b.byteLength);
+                dataHeap.set(new Int8Array(b));
+                {{{ makeDynCall('viii', 'recvCallback') }}}(instance, ptr, b.byteLength);
+            } finally {
+                _free(ptr); // also if the callback throws
+            }
         }
     };
     socket.socket.onerror = function (e) {
@@ -59,27 +74,30 @@ SocketCreate: function(url, protocols, openCallback, recvCallback, errorCallback
 SocketState: function (socketInstance)
 {
     var socket = webSocketInstances[socketInstance];
+    if (!socket) return 3; // CLOSED
     return socket.socket.readyState;
 },
 
 SocketError: function (socketInstance, ptr, bufsize)
 {
  	var socket = webSocketInstances[socketInstance];
- 	if (socket.error == null)
+ 	if (!socket || socket.error == null)
  		return 0;
-    stringToUTF8(socket.error, ptr, bufsize);
+    stringToUTF8(socket.error, ptr >>> 0, bufsize);
     return 1;
 },
 
 SocketSend: function (socketInstance, ptr, bufsize)
 {
     var socket = webSocketInstances[socketInstance];
-    socket.send(socketInstance, ptr, bufsize);
+    if (!socket) return;
+    socket.send(socketInstance, ptr >>> 0, bufsize); // above 2GB, the i32 is negative in js
 },
 
 SocketClose: function (socketInstance)
 {
     var socket = webSocketInstances[socketInstance];
+    if (!socket) return;
     socket.socket.close();
 }
 };
