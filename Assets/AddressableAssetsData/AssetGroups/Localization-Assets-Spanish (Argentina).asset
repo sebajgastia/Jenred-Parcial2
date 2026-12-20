@@ -1,0 +1,55 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bbb281ee3bf0b054c82ac2347e9e782c, type: 3}
+  m_Name: Localization-Assets-Spanish (Argentina)
+  m_EditorClassIdentifier: 
+  m_GroupName: Localization-Assets-Spanish (Argentina)
+  m_Data:
+    m_SerializedData: []
+  m_GUID: 7ba5aa8b2c39dea4db27759e75b0e17f
+  m_SerializeEntries:
+  - m_GUID: aa093b41bfdb72a4f9aa52bec2e888bf
+    m_Address: Tutorial_Rope_es-AR
+    m_ReadOnly: 1
+    m_SerializedLabels:
+    - Locale-es-AR
+  - m_GUID: d0a0720ebb615f644ac9086063b2d80e
+    m_Address: button_sametime_es-AR
+    m_ReadOnly: 1
+    m_SerializedLabels:
+    - Locale-es-AR
+  - m_GUID: 8f686f41b446f4d4897db6b514de3ef1
+    m_Address: door_open_es-AR
+    m_ReadOnly: 1
+    m_SerializedLabels:
+    - Locale-es-AR
+  - m_GUID: dcc679d244793484db5b077f0832e3dc
+    m_Address: exit-lvl1_es-AR
+    m_ReadOnly: 1
+    m_SerializedLabels:
+    - Locale-es-AR
+  - m_GUID: e747990897aa85042981c99d361b5931
+    m_Address: fall_es-AR
+    m_ReadOnly: 1
+    m_SerializedLabels:
+    - Locale-es-AR
+  - m_GUID: 108f555a203297d4783f7a0d3258aaca
+    m_Address: bloque_es-AR
+    m_ReadOnly: 1
+    m_SerializedLabels:
+    - Locale-es-AR
+  m_ReadOnly: 1
+  m_Settings: {fileID: 11400000, guid: e791ab0fa9e353d4994dd73bd135b76c, type: 2}
+  m_SchemaSet:
+    m_Schemas:
+    - {fileID: 11400000, guid: 89496d94c7dbe8749924b0c3e0dfb9fd, type: 2}
+    - {fileID: 11400000, guid: 9996cac2fccad9a4aaaa86e9ef754ecd, type: 2}

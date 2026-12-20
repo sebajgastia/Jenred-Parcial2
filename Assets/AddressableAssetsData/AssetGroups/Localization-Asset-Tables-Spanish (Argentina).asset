@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bbb281ee3bf0b054c82ac2347e9e782c, type: 3}
+  m_Name: Localization-Asset-Tables-Spanish (Argentina)
+  m_EditorClassIdentifier: 
+  m_GroupName: Localization-Asset-Tables-Spanish (Argentina)
+  m_Data:
+    m_SerializedData: []
+  m_GUID: 59e68a66ddd6b6348ae36b09bf3c0751
+  m_SerializeEntries:
+  - m_GUID: f45f254d5ab90c149807e1576d7b91e1
+    m_Address: TutorialAssets_es-AR
+    m_ReadOnly: 1
+    m_SerializedLabels:
+    - Locale-es-AR
+    - Preload
+  m_ReadOnly: 1
+  m_Settings: {fileID: 11400000, guid: e791ab0fa9e353d4994dd73bd135b76c, type: 2}
+  m_SchemaSet:
+    m_Schemas:
+    - {fileID: 11400000, guid: 5efeee124a6622b4586bb0eda0acc12a, type: 2}
+    - {fileID: 11400000, guid: 04faabc1e0783df4f9af954adc32e325, type: 2}

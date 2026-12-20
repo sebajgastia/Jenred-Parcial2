@@ -45,6 +45,11 @@ MonoBehaviour:
     m_Address: Assets/TiedUp/Localization/Tables/Common/Common Shared Data.asset
     m_ReadOnly: 1
     m_SerializedLabels: []
+  - m_GUID: 426ed1425915ca14e8c8c74259cacfd7
+    m_Address: Assets/TiedUp/Localization/Tables/asset tables/TutorialAssets Shared
+      Data.asset
+    m_ReadOnly: 1
+    m_SerializedLabels: []
   m_ReadOnly: 1
   m_Settings: {fileID: 11400000, guid: e791ab0fa9e353d4994dd73bd135b76c, type: 2}
   m_SchemaSet:
