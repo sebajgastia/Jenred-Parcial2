@@ -3,9 +3,9 @@ public static class NetKeys
     // escenas del juego
     public const string MENU_SCENE = "Menu";
     public const string PUN_SCENE_KEY = "curScn";
-    public static readonly string[] LEVEL_SCENES = { "Level1", "Level2", "Level3" };
+    public static readonly string[] LEVEL_SCENES = { "Level1_Anterior", "Level2_Anterior", "Level1", "Level2", "Level3" };
     // paquete de cada nivel, en el mismo orden que LEVEL_SCENES
-    public static readonly string[] LEVEL_PACKS = { "Pack1", "Pack1", "Pack2" };
+    public static readonly string[] LEVEL_PACKS = { "Pack1", "Pack1", "Pack2", "Pack2", "Pack2" };
 
     // claves de las Room Properties (las escribe el master)
     public const string LEVEL_KEY = "lvl";
