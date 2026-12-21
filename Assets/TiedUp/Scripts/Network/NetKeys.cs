@@ -3,7 +3,7 @@ public static class NetKeys
     // escenas del juego
     public const string MENU_SCENE = "Menu";
     public const string PUN_SCENE_KEY = "curScn";
-    public static readonly string[] LEVEL_SCENES = { "Level1", "Level2" };
+    public static readonly string[] LEVEL_SCENES = { "Level1", "Level2", "Level3" };
 
     // claves de las Room Properties (las escribe el master)
     public const string LEVEL_KEY = "lvl";
