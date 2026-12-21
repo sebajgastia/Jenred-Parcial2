@@ -4,7 +4,7 @@ using Unity.Services.Core;
 using Unity.Services.RemoteConfig;
 using UnityEngine;
 
-// habilita o deshabilita niveles segun los flags de Remote Config (Level1_enabled, Level2_enabled)
+// habilita o deshabilita paquetes de niveles segun los flags de Remote Config (Pack1_enabled, Pack2_enabled)
 public class LiveOpsManager : MonoBehaviour
 {
     [Tooltip("Cada cuantos segundos se vuelve a pedir la config remota.")]
@@ -46,10 +46,10 @@ public class LiveOpsManager : MonoBehaviour
         RuntimeConfig config = RemoteConfigService.Instance.appConfig;
         for (int i = 0; i < levelEnabled.Length; i++)
         {
-            // el flag se llama como la escena: "Level1" -> "Level1_enabled"
-            string flag = NetKeys.LEVEL_SCENES[i] + "_enabled";
+            // los niveles de un mismo paquete comparten el flag: "Pack1" -> "Pack1_enabled"
+            string flag = NetKeys.LEVEL_PACKS[i] + "_enabled";
             levelEnabled[i] = config.GetBool(flag, true);
-            Debug.Log("Remote Config (" + config.origin + "): " + flag + " = " + levelEnabled[i]);
+            Debug.Log("Remote Config (" + config.origin + "): " + NetKeys.LEVEL_SCENES[i] + " -> " + flag + " = " + levelEnabled[i]);
         }
         OnLevelsUpdated?.Invoke();
     }
